@@ -159,13 +159,18 @@ export async function GET(req: Request) {
     byHost.set(b.requester_id, list);
   }
 
-  // DJ display names for the counter email ("<DJ> sent you an offer").
+  // DJ display names for the counter email ("<DJ> sent you an offer"), plus
+  // each DJ's timezone — the offer-expiry countdown is measured in the DJ's
+  // zone (and capped at the event date), the same math the auto-decline cron
+  // uses, so the email never shows a deadline that disagrees with it.
   const cDjIds = Array.from(new Set(counters.map((b) => b.dj_id).filter(Boolean))) as string[];
   const djNameById = new Map<string, string>();
+  const djTzById = new Map<string, string>();
   if (cDjIds.length > 0) {
-    const { data: djs } = await db.from('users').select('id, name').in('id', cDjIds);
-    for (const u of (djs as unknown as { id: string; name: string | null }[] | null) || []) {
+    const { data: djs } = await db.from('users').select('id, name, timezone, zip').in('id', cDjIds);
+    for (const u of (djs as unknown as { id: string; name: string | null; timezone: string | null; zip: string | null }[] | null) || []) {
       djNameById.set(u.id, u.name || 'Your DJ');
+      djTzById.set(u.id, effectiveTimezone(u.timezone, u.zip));
     }
   }
 
@@ -266,11 +271,12 @@ ${price ? `<div style="font-size:16px;color:#0a6f61;font-weight:700;">${price}</
       // The number on the table is the DJ's counter/offer.
       const rate = b.counter_rate ?? b.offer_amount ?? b.quoted_rate ?? null;
       const price = rate != null ? money(Number(rate), b.currency) : null;
-      // Days left before it auto-declines: MAX_RESPONSE_DAYS from when the
-      // counter was sent (updated_at).
-      const start = Date.parse(b.updated_at || b.created_at || '');
-      const daysLeft = Number.isNaN(start) ? null : Math.max(0, MAX_RESPONSE_DAYS - Math.floor((nowMs - start) / 86400000));
-      const expires = daysLeft === null ? '' : daysLeft === 0 ? 'Expires today' : daysLeft === 1 ? 'Expires in 1 day' : `Expires in ${daysLeft} days`;
+      // When the offer auto-declines if left unanswered — the EARLIER of
+      // MAX_RESPONSE_DAYS after the counter was sent (updated_at) or the event
+      // date, in the DJ's timezone. Same helper the request rows and the
+      // auto-decline cron use, so the countdown always agrees with reality.
+      const offerTz = djTzById.get(b.dj_id || '') || undefined;
+      const expires = expiryInfo(b.updated_at || b.created_at, b.event_date, offerTz, nowMs).label;
       return `<tr>
 <td style="padding:14px 0;border-bottom:1px solid #eee;vertical-align:top;">
 <div style="font-size:15px;color:#111;font-weight:700;">${dj} · ${label}</div>
