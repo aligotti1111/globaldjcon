@@ -65,6 +65,7 @@ type PendingBooking = {
   host_email: string | null;
   created_at: string | null;
   updated_at: string | null;
+  countered_at: string | null;
   status: string | null;
   expiry_reminder_sent_at: string | null;
 };
@@ -96,7 +97,7 @@ export async function GET(req: Request) {
   // Manual bookings never sit in either state, so they're excluded naturally.
   const { data, error } = await db
     .from('bookings')
-    .select('id, dj_id, booking_type, requester_id, requester_name, event_date, venue_name, package_title, host_email, created_at, updated_at, status, expiry_reminder_sent_at')
+    .select('id, dj_id, booking_type, requester_id, requester_name, event_date, venue_name, package_title, host_email, created_at, updated_at, countered_at, status, expiry_reminder_sent_at')
     .in('status', ['pending', 'counter'])
     .is('deleted_at', null)
     .limit(2000);
@@ -130,7 +131,7 @@ export async function GET(req: Request) {
   // came in — otherwise a counter on day 4 would expire the next day.
   const deadlineOf = (b: PendingBooking): number | null => {
     const tz = (b.dj_id && tzById.get(b.dj_id)) || effectiveTimezone(null, null);
-    const startedAt = b.status === 'counter' ? (b.updated_at || b.created_at) : b.created_at;
+    const startedAt = b.status === 'counter' ? (b.countered_at || b.updated_at || b.created_at) : b.created_at;
     return responseDeadlineMs(startedAt, b.event_date, tz);
   };
 
