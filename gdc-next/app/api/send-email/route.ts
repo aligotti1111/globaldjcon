@@ -1322,6 +1322,8 @@ export async function POST(req: Request) {
         recipientName, senderName, setType, eventDate, startTime, endTime,
         packageTitle, venueType, venueName, venueAddress,
         counterRate, counterMessage, currency, sym, billBox,
+        overtimeRate: (body.overtimeRate as number | null | undefined) ?? null,
+        overtimeChange: (body.overtimeChange as 'added' | 'adjusted' | null | undefined) ?? null,
       })),
     };
 
