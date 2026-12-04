@@ -86,6 +86,14 @@ function isTag(tok: string): boolean {
   return tok.startsWith('<');
 }
 
+// A BLOCK-level tag (div, p, li, br, headings, …). An inline <ins>/<s> may
+// not legally contain a block element, and browsers only render the diff
+// styling on the first line when it tries to — so a multi-line add/remove
+// run must be split at these boundaries, one wrapper per line.
+function isBlockTag(tok: string): boolean {
+  return /^<\/?(div|p|li|ul|ol|br|h[1-6]|blockquote|pre|table|tr|td|th)\b/i.test(tok);
+}
+
 // Determine if a token is pure whitespace.
 function isWhitespace(tok: string): boolean {
   return /^\s+$/.test(tok);
@@ -163,25 +171,42 @@ function opsToHtml(ops: Op[]): string {
     if (kind === 'same') {
       out += buffer.map((b) => b.tok).join('');
     } else {
-      // Pull leading and trailing tags OUT of the wrapper. Tags inside
-      // a wrapper can produce invalid nesting (e.g. <s><ul><li></s>).
-      let lead = '';
-      let trail = '';
-      let body = buffer.slice();
-      while (body.length > 0 && (isTag(body[0].tok) || isWhitespace(body[0].tok))) {
-        lead += body[0].tok;
-        body = body.slice(1);
-      }
-      while (body.length > 0 && (isTag(body[body.length - 1].tok) || isWhitespace(body[body.length - 1].tok))) {
-        trail = body[body.length - 1].tok + trail;
-        body = body.slice(0, -1);
-      }
-      const inner = body.map((b) => b.tok).join('');
       const tag = kind === 'add' ? 'ins' : 's';
-      // Empty inner can happen if buffer was all tags/whitespace —
-      // in that case skip the wrapper entirely.
-      const wrapped = inner ? `<${tag} class="gdj-diff-${kind}">${inner}</${tag}>` : '';
-      out += lead + wrapped + trail;
+      // Split the run at BLOCK tags so the inline wrapper never straddles a
+      // block boundary — otherwise a multi-line add/remove only shows the
+      // diff colour on its FIRST line (an inline <ins> can't contain a
+      // <div>, so the browser drops the styling on every line after it).
+      // Each text segment between block tags gets its own wrapper; the block
+      // tags themselves are emitted raw between segments.
+      let seg: Op[] = [];
+      const emitSeg = () => {
+        // Pull leading/trailing tags + whitespace OUT of the wrapper so we
+        // never produce invalid nesting (e.g. <s><ul><li></s>).
+        let lead = '';
+        let trail = '';
+        let body = seg.slice();
+        while (body.length > 0 && (isTag(body[0].tok) || isWhitespace(body[0].tok))) {
+          lead += body[0].tok;
+          body = body.slice(1);
+        }
+        while (body.length > 0 && (isTag(body[body.length - 1].tok) || isWhitespace(body[body.length - 1].tok))) {
+          trail = body[body.length - 1].tok + trail;
+          body = body.slice(0, -1);
+        }
+        const inner = body.map((b) => b.tok).join('');
+        const wrapped = inner ? `<${tag} class="gdj-diff-${kind}">${inner}</${tag}>` : '';
+        out += lead + wrapped + trail;
+        seg = [];
+      };
+      for (const op of buffer) {
+        if (isBlockTag(op.tok)) {
+          emitSeg();
+          out += op.tok;
+        } else {
+          seg.push(op);
+        }
+      }
+      emitSeg();
     }
     buffer = [];
   }
