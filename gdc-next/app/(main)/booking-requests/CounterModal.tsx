@@ -256,6 +256,19 @@ export default function CounterModal({ booking, group, onClose, onSaved }: Props
       // Failures are swallowed so the DB save isn't undone by an email outage.
       try {
         const isFromDj = group === 'in';
+        // Overtime for the email: the new rate (or null), plus whether it was
+        // newly ADDED (none before) or ADJUSTED (different from the prior rate).
+        // Only meaningful on the DJ-mobile side; null elsewhere → no line shown.
+        let emailOvertime: number | null = null;
+        let emailOvertimeChange: 'added' | 'adjusted' | null = null;
+        if (showOvertime) {
+          const otNum = overtime.trim() ? parseFloat(overtime) : NaN;
+          emailOvertime = !isNaN(otNum) && otNum > 0 ? otNum : null;
+          const prevOt = existingOvertime ?? null;
+          if (emailOvertime != null) {
+            emailOvertimeChange = prevOt == null ? 'added' : (prevOt !== emailOvertime ? 'adjusted' : null);
+          }
+        }
         const bExt = booking as BookingRow & {
           currency?: string;
           set_type?: string | null;
@@ -275,6 +288,8 @@ export default function CounterModal({ booking, group, onClose, onSaved }: Props
             fromRole: isFromDj ? 'dj' : 'booker',
             counterRate: Number(amount),
             counterMessage: message.trim() || null,
+            overtimeRate: emailOvertime,
+            overtimeChange: emailOvertimeChange,
             eventDate: booking.event_date,
             startTime: booking.start_time,
             endTime: booking.end_time,
