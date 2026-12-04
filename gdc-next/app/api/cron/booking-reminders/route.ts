@@ -88,6 +88,7 @@ type Booking = {
   // Only selected for the counter-offer pass.
   requester_id?: string | null;
   updated_at?: string | null;
+  countered_at?: string | null;
 };
 
 export async function GET(req: Request) {
@@ -145,7 +146,7 @@ export async function GET(req: Request) {
   // auto-declines. Remind them here, grouped per host, as their own email.
   const { data: cData } = await db
     .from('bookings')
-    .select('id, dj_id, requester_id, requester_name, event_type, venue_type, venue_name, event_date, created_at, updated_at, quoted_rate, offer_amount, counter_rate, currency')
+    .select('id, dj_id, requester_id, requester_name, event_type, venue_type, venue_name, event_date, created_at, updated_at, countered_at, quoted_rate, offer_amount, counter_rate, currency')
     .eq('status', 'counter')
     .is('deleted_at', null)
     .limit(2000);
@@ -276,7 +277,10 @@ ${price ? `<div style="font-size:16px;color:#0a6f61;font-weight:700;">${price}</
       // date, in the DJ's timezone. Same helper the request rows and the
       // auto-decline cron use, so the countdown always agrees with reality.
       const offerTz = djTzById.get(b.dj_id || '') || undefined;
-      const expires = expiryInfo(b.updated_at || b.created_at, b.event_date, offerTz, nowMs).label;
+      // Anchor on the write-once countered_at (when the offer was sent), NOT
+      // updated_at — updated_at is bumped by unrelated writes (open-tracking)
+      // and would keep resetting the deadline.
+      const expires = expiryInfo(b.countered_at || b.updated_at || b.created_at, b.event_date, offerTz, nowMs).label;
       return `<tr>
 <td style="padding:14px 0;border-bottom:1px solid #eee;vertical-align:top;">
 <div style="font-size:15px;color:#111;font-weight:700;">${dj} · ${label}</div>
