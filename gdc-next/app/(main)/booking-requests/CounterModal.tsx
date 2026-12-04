@@ -61,6 +61,14 @@ export default function CounterModal({ booking, group, onClose, onSaved }: Props
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Overtime — DJ side, mobile bookings only (clubs don't use overtime per
+  // spec). Pre-filled from the rate already on the booking so the DJ can keep
+  // or edit it while countering, and empty means "no overtime quoted".
+  const isClubBooking = (booking as BookingRow & { booking_type?: string }).booking_type === 'club';
+  const showOvertime = group === 'in' && !isClubBooking;
+  const existingOvertime = (booking as BookingRow & { overtime_rate?: number | null }).overtime_rate;
+  const [overtime, setOvertime] = useState(existingOvertime != null ? String(existingOvertime) : '');
+
   // Package edit — only relevant when:
   //   1. The booking has a package_details HTML to edit, AND
   //   2. We're on the DJ side (group='in'). The booker doesn't own the
@@ -198,6 +206,12 @@ export default function CounterModal({ booking, group, onClose, onSaved }: Props
       };
       if (packageChanged) {
         updatePayload.package_details = packageDetailsHtml;
+      }
+      // Overtime (DJ side, mobile only): persist the rate, or null it out when
+      // the DJ cleared the field.
+      if (showOvertime) {
+        const otNum = overtime.trim() ? parseFloat(overtime) : NaN;
+        updatePayload.overtime_rate = !isNaN(otNum) && otNum > 0 ? otNum : null;
       }
 
       // TWO SIDES, TWO WRITE PATHS:
@@ -401,6 +415,30 @@ export default function CounterModal({ booking, group, onClose, onSaved }: Props
             </div>
           )}
         </div>
+
+        {/* Hourly overtime rate — DJ side, mobile only. Pre-filled with any
+            rate already on the booking so it shows (and stays editable) on a
+            counter. Empty = no overtime quoted. */}
+        {showOvertime && (
+          <div className={styles.counterFormGroup}>
+            <label className={styles.counterFormLabel}>
+              Hourly Overtime Rate <span className={styles.counterFormOpt}>(optional)</span>
+            </label>
+            <div className={styles.counterAmountRow}>
+              <span className={styles.counterCurrencySym}>{sym}</span>
+              <input
+                type="number"
+                onWheel={(e) => e.currentTarget.blur()}
+                min="0"
+                placeholder="0"
+                value={overtime}
+                onChange={(e) => setOvertime(e.target.value)}
+                className={styles.counterAmountInput}
+              />
+              <span className={styles.counterCurrencyCode}>Per Hour</span>
+            </div>
+          </div>
+        )}
 
         {/* Optional message */}
         <div className={styles.counterFormGroup}>
