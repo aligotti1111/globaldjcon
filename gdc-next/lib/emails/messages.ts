@@ -574,13 +574,44 @@ export function buildBookingCounterBody(opts: {
   // overtime line is shown at all.
   overtimeRate?: number | null;
   overtimeChange?: 'added' | 'adjusted' | null;
+  // The package details HTML (carries the DJ's add/remove diff markers when the
+  // package was edited), rendered in its own box below the event card.
+  packageDetailsHtml?: string | null;
+  // The prior standing price this counter responds to — shown struck through
+  // next to the new counter so the host sees the movement.
+  previousRate?: number | null;
 }): string {
-  const { recipientName, senderName, setType, eventDate, startTime, endTime, packageTitle, venueType, venueName, venueAddress, counterRate, counterMessage, currency, sym, billBox, overtimeRate, overtimeChange } = opts;
+  const { recipientName, senderName, setType, eventDate, startTime, endTime, packageTitle, venueType, venueName, venueAddress, counterRate, counterMessage, currency, sym, billBox, overtimeRate, overtimeChange, packageDetailsHtml, previousRate } = opts;
   const overtimeLine = (overtimeRate != null && Number(overtimeRate) > 0)
     ? `<p style="margin:0 0 16px;color:#666;font-size:14px;"><strong style="color:#1a1a2e;">${
         overtimeChange === 'added' ? 'Overtime rate added' : overtimeChange === 'adjusted' ? 'Overtime rate adjusted' : 'Overtime rate'
       }:</strong> ${sym}${Number(overtimeRate).toLocaleString()} ${escHtml(currency)}/hr</p>`
     : '';
+
+  // Package box — its own card under the event details. When the DJ edited the
+  // package the HTML carries diff markers; convert those class-based spans to
+  // INLINE styles (email clients drop the editor's stylesheet) so added text
+  // shows green and removed text shows struck-through red.
+  const pkgEdited = !!packageDetailsHtml && packageDetailsHtml.includes('<!--GDJ_EDITED-->');
+  const pkgInner = packageDetailsHtml
+    ? packageDetailsHtml
+        .replace('<!--GDJ_EDITED-->', '')
+        .replace(/<ins class="gdj-diff-add">/g, '<ins style="background:#d1fae5;color:#065f46;text-decoration:none;padding:0 2px;border-radius:2px;">')
+        .replace(/<s class="gdj-diff-remove">/g, '<s style="color:#b91c1c;">')
+    : '';
+  const packageBox = (packageTitle || pkgInner)
+    ? `<div style="background:#f8f8f8;border:1px solid #e0e0e0;border-radius:8px;padding:16px 20px;margin:0 0 20px;">
+         ${packageTitle ? `<p style="margin:0 0 ${pkgInner ? '8px' : '0'};color:#666;font-size:13px;"><strong style="color:#1a1a2e;">Package:</strong> ${escHtml(packageTitle)}</p>` : ''}
+         ${pkgInner ? `<div style="color:#444;font-size:13px;line-height:1.6;">${pkgInner}</div>` : ''}
+         ${pkgEdited ? `<div style="margin-top:10px;font-size:11px;color:#888;"><span style="background:#d1fae5;color:#065f46;padding:1px 6px;border-radius:3px;">added</span> &nbsp; <span style="color:#b91c1c;text-decoration:line-through;">removed</span></div>` : ''}
+       </div>`
+    : '';
+
+  // Prior price, struck through — only when it differs from the new counter.
+  const prevPriceLine = (previousRate != null && Number(previousRate) > 0 && counterRate != null && Number(previousRate) !== Number(counterRate))
+    ? `<p style="margin:0 0 16px;color:#999;font-size:13px;">Previous price: <s style="color:#999;">${sym}${Number(previousRate).toLocaleString()}</s></p>`
+    : '';
+
   return `
         <h2 style="font-family:'Bebas Neue',sans-serif;font-size:2rem;color:#1a1a2e;margin-bottom:8px;">New Counter Offer</h2>
         <p style="color:#666;margin-bottom:16px;">Hi ${escHtml((recipientName || '').trim().split(' ')[0] || 'there')}, <strong>${escHtml(senderName || 'the other party')}</strong> sent a counter offer on your booking.</p>
@@ -588,15 +619,16 @@ export function buildBookingCounterBody(opts: {
           setTypeText: setTypeLabel(setType),
           date: eventDate,
           timeRange: fmtTimeRange(startTime, endTime),
-          packageTitle,
           venueTypeText: venueTypeLabel(venueType),
           venueName,
           venueAddress,
-          rateLabel: 'Counter Offer',
-          rateValue: counterRate ? `${sym}${Number(counterRate).toLocaleString()}` : '',
           message: counterMessage,
+          // Counter price + package moved OUT of this box: price lives in the
+          // PRICE breakdown below, package in its own box just under here.
         })}
+        ${packageBox}
         ${billBox}
+        ${prevPriceLine}
         ${overtimeLine}
         ${ctaButton(`${SITE_URL}/booking-requests`, 'Review Counter Offer')}
       `;
