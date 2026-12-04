@@ -568,8 +568,19 @@ export function buildBookingCounterBody(opts: {
   currency: string;
   sym: string;
   billBox: string;
+  // Overtime quoted on this counter (per-hour). overtimeChange says whether it
+  // was newly added or adjusted from a prior rate, so the line reads "Overtime
+  // rate added" / "Overtime rate adjusted". When overtimeRate is null, no
+  // overtime line is shown at all.
+  overtimeRate?: number | null;
+  overtimeChange?: 'added' | 'adjusted' | null;
 }): string {
-  const { recipientName, senderName, setType, eventDate, startTime, endTime, packageTitle, venueType, venueName, venueAddress, counterRate, counterMessage, currency, sym, billBox } = opts;
+  const { recipientName, senderName, setType, eventDate, startTime, endTime, packageTitle, venueType, venueName, venueAddress, counterRate, counterMessage, currency, sym, billBox, overtimeRate, overtimeChange } = opts;
+  const overtimeLine = (overtimeRate != null && Number(overtimeRate) > 0)
+    ? `<p style="margin:0 0 16px;color:#666;font-size:14px;"><strong style="color:#1a1a2e;">${
+        overtimeChange === 'added' ? 'Overtime rate added' : overtimeChange === 'adjusted' ? 'Overtime rate adjusted' : 'Overtime rate'
+      }:</strong> ${sym}${Number(overtimeRate).toLocaleString()} ${escHtml(currency)}/hr</p>`
+    : '';
   return `
         <h2 style="font-family:'Bebas Neue',sans-serif;font-size:2rem;color:#1a1a2e;margin-bottom:8px;">New Counter Offer</h2>
         <p style="color:#666;margin-bottom:16px;">Hi ${escHtml((recipientName || '').trim().split(' ')[0] || 'there')}, <strong>${escHtml(senderName || 'the other party')}</strong> sent a counter offer on your booking.</p>
@@ -586,6 +597,7 @@ export function buildBookingCounterBody(opts: {
           message: counterMessage,
         })}
         ${billBox}
+        ${overtimeLine}
         ${ctaButton(`${SITE_URL}/booking-requests`, 'Review Counter Offer')}
       `;
 }
