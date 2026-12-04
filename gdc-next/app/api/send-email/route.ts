@@ -1290,6 +1290,33 @@ export async function POST(req: Request) {
     }
     const counterRate = body.counterRate as number | undefined;
     const counterMessage = body.counterMessage as string | undefined;
+    // Pull the authoritative package details (carrying the DJ's add/remove diff
+    // markers if they edited the package) and the PREVIOUS standing amount —
+    // the number this counter is responding to — so the email can box the
+    // package with its changes and show the prior price struck through.
+    let counterPackageHtml: string | null = null;
+    let counterPrevRate: number | null = null;
+    if (typeof body.bookingId === 'string') {
+      const { data: bRow } = await createAdminClient()
+        .from('bookings')
+        .select('package_details, negotiation_log, offer_amount, quoted_rate')
+        .eq('id', body.bookingId)
+        .maybeSingle<{
+          package_details: string | null;
+          negotiation_log: { from: string; amount: number }[] | null;
+          offer_amount: number | null;
+          quoted_rate: number | null;
+        }>();
+      if (bRow) {
+        counterPackageHtml = bRow.package_details || null;
+        const log = Array.isArray(bRow.negotiation_log) ? bRow.negotiation_log : [];
+        // The last log entry IS this counter; the one before it (else the host's
+        // original ask) is the price being countered.
+        counterPrevRate = log.length >= 2
+          ? Number(log[log.length - 2].amount)
+          : (bRow.offer_amount ?? bRow.quoted_rate ?? null);
+      }
+    }
     const eventDate = body.eventDate as string | undefined;
     const venueName = body.venueName as string | undefined;
     const venueAddress = body.venueAddress as string | undefined;
@@ -1324,6 +1351,8 @@ export async function POST(req: Request) {
         counterRate, counterMessage, currency, sym, billBox,
         overtimeRate: (body.overtimeRate as number | null | undefined) ?? null,
         overtimeChange: (body.overtimeChange as 'added' | 'adjusted' | null | undefined) ?? null,
+        packageDetailsHtml: counterPackageHtml,
+        previousRate: counterPrevRate,
       })),
     };
 
