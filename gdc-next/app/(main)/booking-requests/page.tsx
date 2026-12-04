@@ -121,6 +121,9 @@ interface BookingRow {
   status: string | null;
   created_at: string;
   updated_at: string | null;
+  // Write-once timestamp of when the DJ sent the offer (status → counter). The
+  // offer-expiry clock reads THIS, never updated_at (which unrelated writes bump).
+  countered_at: string | null;
   // Backfilled denormalized name fields (vanilla also backfills these in JS;
   // we do it server-side instead so the client renders synchronously.)
   dj_name?: string | null;
