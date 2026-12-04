@@ -1,4 +1,4 @@
-// POST /api/bookings/decision — the DJ-side responses to an incoming request.
+=// POST /api/bookings/decision — the DJ-side responses to an incoming request.
 //
 // WHY THIS EXISTS
 // Approve / Deny / Counter / Quote used to run in the BROWSER against the
@@ -228,6 +228,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Nothing to save.' }, { status: 400 });
   }
   patch.updated_at = now;
+  // Stamp a DEDICATED, write-once timestamp for when the offer was sent. The
+  // auto-decline / reminder / expiry-badge clock measures the 5-day response
+  // window from THIS field, never from updated_at — because updated_at is bumped
+  // by unrelated writes (e.g. the Resend open-tracking webhook stamping
+  // email_opens), which would silently reset the deadline every time the host
+  // opened a reminder and keep the offer alive forever.
+  if (patch.status === 'counter') patch.countered_at = now;
   const { error } = await admin
     .from('bookings')
     .update(patch as unknown as never)
