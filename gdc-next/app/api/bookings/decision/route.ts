@@ -1,4 +1,4 @@
-=// POST /api/bookings/decision — the DJ-side responses to an incoming request.
+// POST /api/bookings/decision — the DJ-side responses to an incoming request.
 //
 // WHY THIS EXISTS
 // Approve / Deny / Counter / Quote used to run in the BROWSER against the
