@@ -28,9 +28,15 @@ export default function ExpiryBadge({
   if (!resolvedTz && typeof Intl !== 'undefined') {
     try { resolvedTz = Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { /* ignore */ }
   }
-  // A counter-offer's clock starts when it was sent (updated_at), not when the
-  // request first came in — matching the auto-decline cron.
-  const startedAt = status === 'counter' ? (booking.updated_at || booking.created_at) : booking.created_at;
+  // A counter-offer's clock starts when it was sent — the write-once
+  // countered_at, matching the auto-decline cron. (Falls back to updated_at /
+  // created_at for legacy rows written before countered_at existed.) It must
+  // NOT read updated_at directly: that's bumped by unrelated writes such as the
+  // open-tracking webhook, which would keep pushing the deadline out.
+  const bx = booking as BookingRow & { countered_at?: string | null };
+  const startedAt = status === 'counter'
+    ? (bx.countered_at || booking.updated_at || booking.created_at)
+    : booking.created_at;
   const info = expiryInfo(startedAt, booking.event_date, resolvedTz);
   if (info.deadlineMs == null || !info.label) return null;
 
