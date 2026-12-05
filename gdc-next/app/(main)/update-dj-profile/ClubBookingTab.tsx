@@ -1226,10 +1226,11 @@ function RateInput({
   onChange: (v: string) => void;
 }) {
   return (
-    <div className={styles.rateFieldGroup}>
+    <div className={styles.rateFieldGroup} style={{ textAlign: 'center' }}>
       <label className={styles.rateFieldLabel}>{label}</label>
-      {/* Smaller box (maxWidth) + a neon ✓ once a rate has been entered. */}
-      <div className={styles.rateInputWrap} style={{ maxWidth: 150, position: 'relative' }}>
+      {/* Smaller box (maxWidth), centered so the arrow above points at it, plus
+          a neon ✓ once a rate has been entered. */}
+      <div className={styles.rateInputWrap} style={{ maxWidth: 150, margin: '0 auto', position: 'relative' }}>
         <span className={styles.rateSymbol}>{symbol}</span>
         <input
           type="number"
@@ -1240,7 +1241,7 @@ function RateInput({
           onChange={(e) => onChange(e.target.value)}
           placeholder="0"
           className={`${styles.rateInput} ${styles.noSpin}`}
-          style={{ paddingRight: 26, textAlign: 'center' }}
+          style={{ paddingLeft: 28, paddingRight: 34, textAlign: 'center' }}
         />
         {value.trim() !== '' && (
           <span style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--neon,#00e0a4)', fontWeight: 800, fontSize: '.95rem', pointerEvents: 'none' }}>✓</span>
