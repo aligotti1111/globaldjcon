@@ -655,6 +655,7 @@ export default function ClubBookingTab({
                             <RateInput
                               label={`Rate with venue providing all equipment${hourlySuffix}`}
                               symbol={currentCurrency.symbol}
+                              perHour={isHourly}
                               value={vNone}
                               onChange={(v) => setRateField(fNone as keyof RatesDraft, v)}
                             />
