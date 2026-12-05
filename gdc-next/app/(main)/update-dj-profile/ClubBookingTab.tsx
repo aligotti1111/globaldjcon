@@ -605,7 +605,7 @@ export default function ClubBookingTab({
                       const vSys = ratesDraft[fSys as keyof RatesDraft] as string;
                       const vDecks = ratesDraft[fDecks as keyof RatesDraft] as string;
                       const vNone = ratesDraft[fNone as keyof RatesDraft] as string;
-                      const hourlySuffix = isHourly ? ' (per hour)' : '';
+                      const hourlySuffix = '';
                       return (
                         <>
                           {equipFull && (
@@ -613,18 +613,21 @@ export default function ClubBookingTab({
                               <RateInput
                                 label={`Rate with Sound System & Decks/Controller${hourlySuffix}`}
                                 symbol={currentCurrency.symbol}
+                                perHour={isHourly}
                                 value={vSys}
                                 onChange={(v) => setRateField(fSys as keyof RatesDraft, v)}
                               />
                               <RateInput
                                 label={`Rate with Decks/Controller only${hourlySuffix}`}
                                 symbol={currentCurrency.symbol}
+                                perHour={isHourly}
                                 value={vDecks}
                                 onChange={(v) => setRateField(fDecks as keyof RatesDraft, v)}
                               />
                               <RateInput
                                 label={`Rate with venue providing all equipment${hourlySuffix}`}
                                 symbol={currentCurrency.symbol}
+                                perHour={isHourly}
                                 value={vNone}
                                 onChange={(v) => setRateField(fNone as keyof RatesDraft, v)}
                               />
@@ -635,12 +638,14 @@ export default function ClubBookingTab({
                               <RateInput
                                 label={`Rate with Decks/Controller only${hourlySuffix}`}
                                 symbol={currentCurrency.symbol}
+                                perHour={isHourly}
                                 value={vDecks}
                                 onChange={(v) => setRateField(fDecks as keyof RatesDraft, v)}
                               />
                               <RateInput
                                 label={`Rate with venue providing all equipment${hourlySuffix}`}
                                 symbol={currentCurrency.symbol}
+                                perHour={isHourly}
                                 value={vNone}
                                 onChange={(v) => setRateField(fNone as keyof RatesDraft, v)}
                               />
@@ -1215,16 +1220,20 @@ function SectionHint({
 // RateInput — labelled currency-symbol-prefixed numeric input for a rate.
 // ─────────────────────────────────────────────────────────────────────────
 function RateInput({
-  label, symbol, value, onChange,
+  label, symbol, value, onChange, perHour,
 }: {
   label: string;
   symbol: string;
   value: string;
   onChange: (v: string) => void;
+  perHour?: boolean;
 }) {
   return (
     <div className={styles.rateFieldGroup} style={{ textAlign: 'center' }}>
-      <label className={styles.rateFieldLabel}>{label}</label>
+      <label className={styles.rateFieldLabel}>
+        {label}
+        {perHour && <span style={{ color: 'var(--neon,#00e0a4)', fontWeight: 700 }}> (per hour)</span>}
+      </label>
       {/* Smaller box (maxWidth), centered so the arrow above points at it, plus
           a neon ✓ once a rate has been entered. */}
       <div className={styles.rateInputWrap} style={{ maxWidth: 150, margin: '0 auto', position: 'relative' }}>
@@ -1238,7 +1247,7 @@ function RateInput({
           onChange={(e) => onChange(e.target.value)}
           placeholder="0"
           className={`${styles.rateInput} ${styles.noSpin}`}
-          style={{ paddingLeft: 26, paddingRight: 32, textAlign: 'left' }}
+          style={{ paddingLeft: 20, paddingRight: 32, textAlign: 'left' }}
         />
         {value.trim() !== '' && (
           <span style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--neon,#00e0a4)', fontWeight: 800, fontSize: '.95rem', pointerEvents: 'none' }}>✓</span>
