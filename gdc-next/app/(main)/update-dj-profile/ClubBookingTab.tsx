@@ -518,31 +518,63 @@ export default function ClubBookingTab({
                       per-day basis from the calendar.
                     </p>
 
-                    {/* Rate type pill toggle */}
+                    {/* Rate type — selectable cards, each with a short
+                        description so the choice reads clearly (far more
+                        professional than three bare pills). */}
                     <div className={styles.rateTypeRow}>
                       <div className={styles.rateTypeLabel}>Rate Type</div>
-                      <div className={styles.rateTypePillGroup}>
-                        {(['flat', 'hourly', 'offers'] as const).map((t) => (
-                          <button
-                            key={t}
-                            type="button"
-                            onClick={() => setRateField('global_rate_type', t)}
-                            className={`${styles.rateTypePill} ${
-                              ratesDraft.global_rate_type === t ? styles.rateTypePillActive : ''
-                            }`}
-                          >
-                            {t === 'flat' ? 'Flat Rate' : t === 'hourly' ? 'Hourly' : 'Offers'}
-                            {ratesDraft.global_rate_type === t && <span aria-hidden="true" style={{ marginLeft: 6 }}>✓</span>}
-                          </button>
-                        ))}
+                      <div
+                        role="radiogroup"
+                        aria-label="Rate type"
+                        style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 480 }}
+                      >
+                        {([
+                          { t: 'flat' as const, title: 'Flat Rate', desc: 'One set price per booking.' },
+                          { t: 'hourly' as const, title: 'Hourly', desc: 'Price is calculated per hour.' },
+                          { t: 'offers' as const, title: 'Offers', desc: 'Hosts send an offer you can counter and negotiate.' },
+                        ]).map(({ t, title, desc }) => {
+                          const active = ratesDraft.global_rate_type === t;
+                          return (
+                            <button
+                              key={t}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              onClick={() => setRateField('global_rate_type', t)}
+                              style={{
+                                textAlign: 'left',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 12,
+                                width: '100%',
+                                padding: '13px 15px',
+                                borderRadius: 10,
+                                cursor: 'pointer',
+                                fontFamily: 'inherit',
+                                background: active ? 'rgba(0,224,164,0.10)' : 'rgba(255,255,255,0.03)',
+                                border: `1px solid ${active ? 'var(--neon, #00e0a4)' : 'rgba(255,255,255,0.12)'}`,
+                                transition: 'border-color .15s ease, background .15s ease',
+                              }}
+                            >
+                              <span aria-hidden="true" style={{
+                                width: 18, height: 18, borderRadius: '50%', flexShrink: 0,
+                                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                border: `2px solid ${active ? 'var(--neon, #00e0a4)' : 'rgba(255,255,255,0.3)'}`,
+                                background: active ? 'var(--neon, #00e0a4)' : 'transparent',
+                              }}>
+                                {active && (
+                                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#06231b" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                                )}
+                              </span>
+                              <span style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                                <span style={{ fontSize: 14, fontWeight: 700, color: active ? 'var(--neon, #00e0a4)' : '#fff', letterSpacing: '.01em' }}>{title}</span>
+                                <span style={{ fontSize: 12, lineHeight: 1.4, color: 'var(--muted, #8a8aa0)' }}>{desc}</span>
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
-
-                    {ratesDraft.global_rate_type === 'offers' && (
-                      <p className={styles.rateOffersHint}>
-                        Offers can be countered and negotiated through the platform.
-                      </p>
-                    )}
 
                     {/* Per-equipment rate fields. Higher equipment tier = more
                         rate options because the DJ COULD show up with less.
