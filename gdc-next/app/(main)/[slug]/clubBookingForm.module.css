@@ -146,6 +146,10 @@
 .input:focus {
   border-color: var(--neon);
 }
+.input::placeholder {
+  color: var(--muted, #6b6b7a);
+  opacity: 1;
+}
 /* Native <select> elements render with extra internal padding/height
    vs text inputs. Normalize so a select.input matches an input.input. */
 select.input {
