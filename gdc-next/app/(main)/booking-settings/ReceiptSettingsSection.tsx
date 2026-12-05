@@ -173,6 +173,10 @@ export default function ReceiptSettingsSection({ onDirtyChange }: { onDirtyChang
   const [bizName, setBizName] = useState('');
   // Which sample the preview shows — a deposit receipt or a balance receipt.
   const [sampleKind, setSampleKind] = useState<'deposit' | 'balance'>('deposit');
+  // Account type + club rate type — the sample mirrors a club/bar booking
+  // (equipment + flat/hourly/offer pricing) instead of the mobile wedding layout.
+  const [djType, setDjType] = useState<'club' | 'mobile'>('mobile');
+  const [rateType, setRateType] = useState<'flat' | 'hourly' | 'offers'>('flat');
 
   // Address autocomplete state.
   const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
@@ -189,8 +193,10 @@ export default function ReceiptSettingsSection({ onDirtyChange }: { onDirtyChang
     (async () => {
       try {
         const r = await fetch('/api/dj/receipt-settings');
-        const j = (await r.json().catch(() => ({}))) as { receiptAddress?: string | null; accountAddress?: string; accountCity?: string; accountState?: string; accountZip?: string; receiptColor?: string | null; receiptPhone?: string | null; accountPhone?: string; businessName?: string; logoUrl?: string | null; autoDeposit?: boolean; autoBalance?: boolean; logoBacking?: string };
+        const j = (await r.json().catch(() => ({}))) as { receiptAddress?: string | null; accountAddress?: string; accountCity?: string; accountState?: string; accountZip?: string; receiptColor?: string | null; receiptPhone?: string | null; accountPhone?: string; businessName?: string; logoUrl?: string | null; autoDeposit?: boolean; autoBalance?: boolean; logoBacking?: string; djType?: string; rateType?: string };
         if (!alive) return;
+        setDjType(j.djType === 'club' ? 'club' : 'mobile');
+        setRateType((j.rateType === 'hourly' || j.rateType === 'offers') ? j.rateType : 'flat');
         const iAutoDep = j.autoDeposit !== false;
         const iAutoBal = j.autoBalance !== false;
         setAutoDeposit(iAutoDep); setAutoBalance(iAutoBal);
@@ -493,6 +499,8 @@ export default function ReceiptSettingsSection({ onDirtyChange }: { onDirtyChang
           accent={/^#[0-9a-fA-F]{6}$/.test(color) ? color : DEFAULT_COLOR}
           kind={sampleKind}
           logoBacking={logoBacking}
+          djType={djType}
+          rateType={rateType}
         />
         <p style={{ ...hint, margin: '.5rem 0 0' }}>
           Live preview with placeholder event details — your logo, address, phone and colour update instantly.
@@ -538,9 +546,13 @@ function Toggle({ checked, disabled, onChange, label }: { checked: boolean; disa
 // ── Live HTML receipt preview — mirrors the generated PDF layout, updates
 // instantly from props. Placeholder event details; logo/address/phone/colour
 // are the DJ's real settings. ────────────────────────────────────────────────
-function ReceiptPreview({ logoUrl, name, address, phone, accent, kind, logoBacking }: {
-  logoUrl: string | null; name: string; address: string; phone: string; accent: string; kind: 'deposit' | 'balance'; logoBacking: 'none' | 'light' | 'dark';
+function ReceiptPreview({ logoUrl, name, address, phone, accent, kind, logoBacking, djType = 'mobile', rateType = 'flat' }: {
+  logoUrl: string | null; name: string; address: string; phone: string; accent: string; kind: 'deposit' | 'balance'; logoBacking: 'none' | 'light' | 'dark'; djType?: 'club' | 'mobile'; rateType?: 'flat' | 'hourly' | 'offers';
 }) {
+  const isClub = djType === 'club';
+  // Club sample uses a nightlife booking instead of a wedding; the price line is
+  // labelled by the DJ's rate type, and hourly shows the hours × rate math.
+  const clubRateLabel = rateType === 'hourly' ? 'Hourly rate (4 hrs × $150/hr)' : rateType === 'offers' ? 'Offer accepted' : 'Flat rate';
   const ink = '#1a1a2e';
   const muted = '#777';
   const line = '1px solid #e5e5e5';
@@ -584,32 +596,43 @@ function ReceiptPreview({ logoUrl, name, address, phone, accent, kind, logoBacki
       <hr style={{ border: 'none', borderTop: line, margin: '16px 0' }} />
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 20 }}>
         <div><div style={sec}>Received From</div><div style={{ fontWeight: 700, fontSize: 12.5 }}>Sample Client</div><div style={{ color: muted, fontSize: 12 }}>client@example.com</div></div>
-        <div style={{ textAlign: 'right' }}><div style={sec}>Event</div><div style={{ fontSize: 12.5 }}>Wedding Reception</div><div style={{ color: muted, fontSize: 12 }}>Sat, Jun 20, 2026<br />The Grand Ballroom<br />6:00 PM – 11:00 PM</div></div>
+        <div style={{ textAlign: 'right' }}><div style={sec}>Event</div><div style={{ fontSize: 12.5 }}>{isClub ? 'Club Night' : 'Wedding Reception'}</div><div style={{ color: muted, fontSize: 12 }}>Sat, Jun 20, 2026<br />{isClub ? 'The Basement' : 'The Grand Ballroom'}<br />{isClub ? '10:00 PM – 2:00 AM' : '6:00 PM – 11:00 PM'}</div></div>
       </div>
       <hr style={{ border: 'none', borderTop: line, margin: '16px 0' }} />
       <div style={sec}>Details</div>
-      <div style={{ ...row, color: muted }}><span>Event Type</span><span style={{ color: ink }}>Wedding</span></div>
-      <div style={{ ...row, color: muted }}><span>Package Name</span><span style={{ color: ink }}>Signature DJ Package</span></div>
-      <div style={{ ...row, color: muted }}><span>Package Includes</span><span style={{ color: ink }}>DJ &amp; MC · premium sound · dance lighting</span></div>
+      {isClub ? (
+        <>
+          <div style={{ ...row, color: muted }}><span>Set type</span><span style={{ color: ink }}>Open-format</span></div>
+          <div style={{ ...row, color: muted }}><span>Equipment</span><span style={{ color: ink }}>Full system + decks</span></div>
+        </>
+      ) : (
+        <>
+          <div style={{ ...row, color: muted }}><span>Event Type</span><span style={{ color: ink }}>Wedding</span></div>
+          <div style={{ ...row, color: muted }}><span>Package Name</span><span style={{ color: ink }}>Signature DJ Package</span></div>
+          <div style={{ ...row, color: muted }}><span>Package Includes</span><span style={{ color: ink }}>DJ &amp; MC · premium sound · dance lighting</span></div>
+        </>
+      )}
       <hr style={{ border: 'none', borderTop: line, margin: '14px 0 2px' }} />
       {kind === 'deposit' ? (
         <>
-          <div style={row}><span>Event total (incl. tax)</span><span>$2,400.00</span></div>
-          <div style={{ ...row, fontWeight: 700 }}><span>Deposit Received (25%)</span><span>$600.00</span></div>
-          <div style={{ ...row, color: muted, borderTop: line, marginTop: 4, paddingTop: 9 }}><span>Remaining balance</span><span>$1,800.00</span></div>
+          <div style={row}><span>{isClub ? clubRateLabel : 'Event total (incl. tax)'}</span><span>${isClub ? '600.00' : '2,400.00'}</span></div>
+          <div style={{ ...row, fontWeight: 700 }}><span>Deposit Received{isClub ? '' : ' (25%)'}</span><span>${isClub ? '150.00' : '600.00'}</span></div>
+          <div style={{ ...row, color: muted, borderTop: line, marginTop: 4, paddingTop: 9 }}><span>Remaining balance</span><span>${isClub ? '450.00' : '1,800.00'}</span></div>
           <div style={{ marginTop: 16, background: '#f4fbf8', border: `1px solid ${accent}`, borderRadius: 8, padding: '12px 14px', display: 'flex', justifyContent: 'space-between', fontWeight: 800, color: accent }}>
-            <span style={{ color: ink }}>DEPOSIT RECEIVED</span><span>$600.00</span>
+            <span style={{ color: ink }}>DEPOSIT RECEIVED</span><span>${isClub ? '150.00' : '600.00'}</span>
           </div>
         </>
       ) : (
         <>
-          <div style={{ ...row, color: muted }}><span>Event Total</span><span>$2,204.13</span></div>
-          <div style={{ ...row, color: muted }}><span>Tax</span><span>$195.87</span></div>
-          <div style={{ ...row, fontWeight: 700 }}><span>Total Cost</span><span>$2,400.00</span></div>
-          <div style={{ ...row, fontWeight: 700, borderTop: line, marginTop: 4, paddingTop: 9 }}><span>Deposit Received</span><span>$600.00</span></div>
-          <div style={{ ...row, fontWeight: 700 }}><span>Balance Received</span><span>$1,800.00</span></div>
+          <div style={{ ...row, color: muted }}><span>{isClub ? clubRateLabel : 'Event Total'}</span><span>${isClub ? '600.00' : '2,204.13'}</span></div>
+          {!isClub && <div style={{ ...row, color: muted }}><span>Tax</span><span>$195.87</span></div>}
+          <div style={{ ...row, fontWeight: 700 }}><span>Total Cost</span><span>${isClub ? '600.00' : '2,400.00'}</span></div>
+          {/* Deposit line only when a deposit was taken (the mobile sample has
+              one; the club flat/offer sample is paid in full with no deposit). */}
+          {!isClub && <div style={{ ...row, fontWeight: 700, borderTop: line, marginTop: 4, paddingTop: 9 }}><span>Deposit Received</span><span>$600.00</span></div>}
+          <div style={{ ...row, fontWeight: 700, ...(isClub ? { borderTop: line, marginTop: 4, paddingTop: 9 } : {}) }}><span>Balance Received</span><span>${isClub ? '600.00' : '1,800.00'}</span></div>
           <div style={{ marginTop: 16, background: '#f4fbf8', border: `1px solid ${accent}`, borderRadius: 8, padding: '12px 14px', display: 'flex', justifyContent: 'space-between', fontWeight: 800, color: accent }}>
-            <span style={{ color: ink }}>PAID IN FULL</span><span>$2,400.00</span>
+            <span style={{ color: ink }}>PAID IN FULL</span><span>${isClub ? '600.00' : '2,400.00'}</span>
           </div>
         </>
       )}
