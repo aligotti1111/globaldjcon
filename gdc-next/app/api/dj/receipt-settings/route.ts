@@ -38,10 +38,15 @@ export async function GET() {
     const admin = createAdminClient();
     const { data } = await admin
       .from('users')
-      .select('name, address, city, state, zip, phone, contract_logo_url, receipt_address, receipt_color, receipt_phone, receipt_auto_deposit, receipt_auto_balance, receipt_logo_backing')
+      .select('name, address, city, state, zip, phone, contract_logo_url, receipt_address, receipt_color, receipt_phone, receipt_auto_deposit, receipt_auto_balance, receipt_logo_backing, dj_type, booking_settings')
       .eq('id', acting.djId)
       .maybeSingle();
-    const dj = data as { name?: string | null; address?: string | null; city?: string | null; state?: string | null; zip?: string | null; phone?: string | null; contract_logo_url?: string | null; receipt_address?: string | null; receipt_color?: string | null; receipt_phone?: string | null; receipt_auto_deposit?: boolean | null; receipt_auto_balance?: boolean | null; receipt_logo_backing?: string | null } | null;
+    const dj = data as { name?: string | null; address?: string | null; city?: string | null; state?: string | null; zip?: string | null; phone?: string | null; contract_logo_url?: string | null; receipt_address?: string | null; receipt_color?: string | null; receipt_phone?: string | null; receipt_auto_deposit?: boolean | null; receipt_auto_balance?: boolean | null; receipt_logo_backing?: string | null; dj_type?: string | null; booking_settings?: unknown } | null;
+    // The club rate type drives how the SAMPLE receipt labels its price line
+    // (flat rate / hourly / offer accepted). Parsed from booking_settings.
+    const bsRaw = dj?.booking_settings;
+    const bs = (typeof bsRaw === 'string' ? (() => { try { return JSON.parse(bsRaw); } catch { return null; } })() : bsRaw) as { global_rate_type?: string } | null;
+    const rateType = (['flat', 'hourly', 'offers'].includes(bs?.global_rate_type || '') ? bs?.global_rate_type : 'flat') as 'flat' | 'hourly' | 'offers';
     return NextResponse.json({
       receiptAddress: dj?.receipt_address ?? null,
       accountAddress: accountAddressOf(dj),
@@ -64,6 +69,10 @@ export async function GET() {
       logoBacking: (['none', 'light', 'dark'].includes(dj?.receipt_logo_backing || '')
         ? dj?.receipt_logo_backing
         : 'light'),
+      // For the club/bar vs mobile sample: clubs show equipment + a rate-type
+      // priced line instead of the wedding/package mobile layout.
+      djType: dj?.dj_type === 'club' ? 'club' : 'mobile',
+      rateType,
     });
   } catch {
     return NextResponse.json({ error: 'Something went wrong.' }, { status: 500 });
