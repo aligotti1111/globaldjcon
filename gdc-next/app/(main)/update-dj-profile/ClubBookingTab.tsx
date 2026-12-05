@@ -526,7 +526,7 @@ export default function ClubBookingTab({
                       <div
                         role="radiogroup"
                         aria-label="Rate type"
-                        style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 480 }}
+                        style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}
                       >
                         {([
                           { t: 'flat' as const, title: 'Flat Rate', desc: 'One set price per booking.' },
@@ -544,10 +544,9 @@ export default function ClubBookingTab({
                               style={{
                                 textAlign: 'left',
                                 display: 'flex',
-                                alignItems: 'center',
-                                gap: 12,
-                                width: '100%',
-                                padding: '13px 15px',
+                                flexDirection: 'column',
+                                gap: 4,
+                                padding: '14px 16px',
                                 borderRadius: 10,
                                 cursor: 'pointer',
                                 fontFamily: 'inherit',
@@ -556,20 +555,20 @@ export default function ClubBookingTab({
                                 transition: 'border-color .15s ease, background .15s ease',
                               }}
                             >
-                              <span aria-hidden="true" style={{
-                                width: 18, height: 18, borderRadius: '50%', flexShrink: 0,
-                                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                                border: `2px solid ${active ? 'var(--neon, #00e0a4)' : 'rgba(255,255,255,0.3)'}`,
-                                background: active ? 'var(--neon, #00e0a4)' : 'transparent',
-                              }}>
-                                {active && (
-                                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#06231b" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
-                                )}
-                              </span>
-                              <span style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                              <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                                 <span style={{ fontSize: 14, fontWeight: 700, color: active ? 'var(--neon, #00e0a4)' : '#fff', letterSpacing: '.01em' }}>{title}</span>
-                                <span style={{ fontSize: 12, lineHeight: 1.4, color: 'var(--muted, #8a8aa0)' }}>{desc}</span>
+                                <span aria-hidden="true" style={{
+                                  width: 18, height: 18, borderRadius: '50%', flexShrink: 0,
+                                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                  border: `2px solid ${active ? 'var(--neon, #00e0a4)' : 'rgba(255,255,255,0.3)'}`,
+                                  background: active ? 'var(--neon, #00e0a4)' : 'transparent',
+                                }}>
+                                  {active && (
+                                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#06231b" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                                  )}
+                                </span>
                               </span>
+                              <span style={{ fontSize: 12, lineHeight: 1.45, color: 'var(--muted, #8a8aa0)' }}>{desc}</span>
                             </button>
                           );
                         })}
