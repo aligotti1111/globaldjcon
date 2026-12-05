@@ -526,7 +526,7 @@ export default function ClubBookingTab({
                       <div
                         role="radiogroup"
                         aria-label="Rate type"
-                        style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}
+                        style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}
                       >
                         {([
                           { t: 'flat' as const, title: 'Flat Rate', desc: 'One set price per booking.' },
@@ -542,6 +542,8 @@ export default function ClubBookingTab({
                               aria-checked={active}
                               onClick={() => setRateField('global_rate_type', t)}
                               style={{
+                                flex: '1 1 150px',
+                                minWidth: 0,
                                 textAlign: 'left',
                                 display: 'flex',
                                 flexDirection: 'column',
