@@ -587,7 +587,19 @@ export default function ClubBookingTab({
                         resolved here so the inputs stay simple. Switching rate
                         type swaps which set of fields is shown — the dormant
                         set stays in storage and reappears when you switch back. */}
-                    {(() => { return null; })()}
+                    {/* Points the DJ from the rate-type card they picked down to
+                        the box where they type the actual flat / hourly amount. */}
+                    {ratesDraft.global_rate_type !== 'offers' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, margin: '2px 0 10px' }}>
+                        <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--neon,#00e0a4)', letterSpacing: '.01em' }}>
+                          {ratesDraft.global_rate_type === 'hourly' ? 'Enter your hourly rate below' : 'Enter your rate below'}
+                        </span>
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--neon,#00e0a4)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <line x1="12" y1="4" x2="12" y2="18" />
+                          <polyline points="6 12 12 18 18 12" />
+                        </svg>
+                      </div>
+                    )}
                     {ratesDraft.global_rate_type !== 'offers' && (() => {
                       const isHourly = ratesDraft.global_rate_type === 'hourly';
                       const fSys = isHourly ? 'rate_hourly_with_system' : 'rate_with_system';
@@ -1217,7 +1229,7 @@ function RateInput({
     <div className={styles.rateFieldGroup}>
       <label className={styles.rateFieldLabel}>{label}</label>
       {/* Smaller box (maxWidth) + a neon ✓ once a rate has been entered. */}
-      <div className={styles.rateInputWrap} style={{ maxWidth: 240, position: 'relative' }}>
+      <div className={styles.rateInputWrap} style={{ maxWidth: 150, position: 'relative' }}>
         <span className={styles.rateSymbol}>{symbol}</span>
         <input
           type="number"
