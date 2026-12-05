@@ -164,15 +164,9 @@ function DateField({
   disabled?: boolean;
 }) {
   const ref = useRef<HTMLInputElement>(null);
-  const openPickerNow = () => {
-    const el = ref.current as (HTMLInputElement & { showPicker?: () => void }) | null;
-    if (!el) return;
-    try { el.showPicker?.(); } catch { el.focus(); }
-  };
   const label = value ? new Date(`${value}T00:00:00`).toLocaleDateString() : placeholder;
   return (
     <div
-      onClick={disabled ? undefined : openPickerNow}
       style={{
         position: 'relative', width: '100%', height, boxSizing: 'border-box',
         display: 'flex', alignItems: 'center', gap: 8, padding: '0 10px',
@@ -187,21 +181,21 @@ function DateField({
       <span style={{ color: value ? 'var(--white,#fff)' : 'var(--muted,#8a8aa0)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {label}
       </span>
-      {/* The REAL control: a transparent date input covering the whole box. It's
-          the actual thing clicked and picked, so the browser commits the choice
-          normally; our icon + label show through beneath it. */}
+      {/* The REAL control: a transparent, INTERACTIVE date input covering the
+          whole box. The input itself is the click target — clicking it opens the
+          browser's native picker and selecting a day commits onChange normally.
+          (The previous showPicker()/pointer-events:none approach was unreliable
+          in Safari: the picker opened but day clicks never committed.) Our icon +
+          label show through beneath it because the input is opacity:0. */}
       {!disabled && (
         <input
           ref={ref}
           type="date"
           min={min}
           value={value || ''}
-          onChange={(e) => { onChange(e.target.value || null); e.currentTarget.blur(); }}
-          // pointer-events off: the wrapping box is the single click target that
-          // opens the picker (via showPicker on this ref). Letting the input also
-          // receive the click double-fired the open, so it flashed open then shut.
-          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, pointerEvents: 'none', border: 0, padding: 0, margin: 0, colorScheme: 'dark' }}
-          tabIndex={-1}
+          onChange={(e) => onChange(e.target.value || null)}
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', border: 0, padding: 0, margin: 0, colorScheme: 'dark' }}
+          aria-label={placeholder}
         />
       )}
     </div>
