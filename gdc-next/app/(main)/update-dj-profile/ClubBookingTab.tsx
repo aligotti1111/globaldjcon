@@ -1230,28 +1230,29 @@ function RateInput({
 }) {
   return (
     <div className={styles.rateFieldGroup} style={{ textAlign: 'center' }}>
-      <label className={styles.rateFieldLabel}>
-        {label}
-        {perHour && <span style={{ color: 'var(--neon,#00e0a4)', fontWeight: 700 }}> (per hour)</span>}
-      </label>
+      <label className={styles.rateFieldLabel}>{label}</label>
       {/* Smaller box (maxWidth), centered so the arrow above points at it, plus
-          a neon ✓ once a rate has been entered. */}
-      <div className={styles.rateInputWrap} style={{ maxWidth: 150, margin: '0 auto', position: 'relative' }}>
-        <span className={styles.rateSymbol}>{symbol}</span>
-        <input
-          type="number"
-          onWheel={(e) => e.currentTarget.blur()}
-          min={0}
-          step="0.01"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="0"
-          className={`${styles.rateInput} ${styles.noSpin}`}
-          style={{ paddingLeft: 20, paddingRight: 32, textAlign: 'left' }}
-        />
-        {value.trim() !== '' && (
-          <span style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--neon,#00e0a4)', fontWeight: 800, fontSize: '.95rem', pointerEvents: 'none' }}>✓</span>
-        )}
+          a neon ✓ once a rate has been entered. A neon "per hour" sits to the
+          right of the box on hourly rates. */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+        <div className={styles.rateInputWrap} style={{ maxWidth: 150, gap: 3, position: 'relative' }}>
+          <span className={styles.rateSymbol}>{symbol}</span>
+          <input
+            type="number"
+            onWheel={(e) => e.currentTarget.blur()}
+            min={0}
+            step="0.01"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            placeholder="0"
+            className={`${styles.rateInput} ${styles.noSpin}`}
+            style={{ paddingLeft: 0, paddingRight: 32, textAlign: 'left' }}
+          />
+          {value.trim() !== '' && (
+            <span style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--neon,#00e0a4)', fontWeight: 800, fontSize: '.95rem', pointerEvents: 'none' }}>✓</span>
+          )}
+        </div>
+        {perHour && <span style={{ color: 'var(--neon,#00e0a4)', fontWeight: 700, fontSize: 13, whiteSpace: 'nowrap' }}>per hour</span>}
       </div>
     </div>
   );
