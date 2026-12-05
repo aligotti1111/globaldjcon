@@ -552,7 +552,7 @@ export default function ClubBookingTab({
                                 borderRadius: 10,
                                 cursor: 'pointer',
                                 fontFamily: 'inherit',
-                                background: active ? 'rgba(0,224,164,0.10)' : 'rgba(255,255,255,0.03)',
+                                background: 'rgba(255,255,255,0.03)',
                                 border: `1px solid ${active ? 'var(--neon, #00e0a4)' : 'rgba(255,255,255,0.12)'}`,
                                 transition: 'border-color .15s ease, background .15s ease',
                               }}
