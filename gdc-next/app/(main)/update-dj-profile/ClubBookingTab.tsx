@@ -591,9 +591,6 @@ export default function ClubBookingTab({
                         the box where they type the actual flat / hourly amount. */}
                     {ratesDraft.global_rate_type !== 'offers' && (
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, margin: '2px 0 10px' }}>
-                        <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--neon,#00e0a4)', letterSpacing: '.01em' }}>
-                          {ratesDraft.global_rate_type === 'hourly' ? 'Enter your hourly rate below' : 'Enter your rate below'}
-                        </span>
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--neon,#00e0a4)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <line x1="12" y1="4" x2="12" y2="18" />
                           <polyline points="6 12 12 18 18 12" />
@@ -1241,7 +1238,7 @@ function RateInput({
           onChange={(e) => onChange(e.target.value)}
           placeholder="0"
           className={`${styles.rateInput} ${styles.noSpin}`}
-          style={{ paddingLeft: 28, paddingRight: 34, textAlign: 'center' }}
+          style={{ paddingLeft: 26, paddingRight: 32, textAlign: 'left' }}
         />
         {value.trim() !== '' && (
           <span style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--neon,#00e0a4)', fontWeight: 800, fontSize: '.95rem', pointerEvents: 'none' }}>✓</span>
