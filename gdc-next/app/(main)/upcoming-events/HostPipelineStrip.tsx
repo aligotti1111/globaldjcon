@@ -48,6 +48,10 @@ export default function HostPipelineStrip({
   newSlot?: string | null;
 }) {
   const [openKey, setOpenKey] = useState<string | null>(null);
+  // The open menu renders position:fixed anchored to its trigger, so it escapes
+  // every parent card's stacking context / overflow (otherwise the NEXT booking
+  // card paints over it). Captured from the trigger's rect on open.
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   // Which stage's receipt is downloading right now — drives a transient spinner
   // ring on that icon (same cue as the DJ dashboard). Purely cosmetic; clears
   // the moment the download resolves.
@@ -168,7 +172,13 @@ export default function HostPipelineStrip({
             {clickable ? (
               <button
                 type="button"
-                onClick={(e) => { e.stopPropagation(); setOpenKey(open ? null : st.key); }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (open) { setOpenKey(null); setMenuPos(null); return; }
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setMenuPos({ top: r.bottom + 6, left: r.left + r.width / 2 });
+                  setOpenKey(st.key);
+                }}
                 title={st.hrefLabel}
                 style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'inherit', fontFamily: 'inherit' }}
               >
@@ -177,10 +187,10 @@ export default function HostPipelineStrip({
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>{inner}</div>
             )}
-            {open && clickable && st.href && (
+            {open && clickable && st.href && menuPos && (
               <>
-                <div onClick={(e) => { e.stopPropagation(); setOpenKey(null); }} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
-                <div style={{ position: 'absolute', top: 'calc(100% + 6px)', left: '50%', transform: 'translateX(-50%)', zIndex: 41, background: '#14141f', border: '1px solid rgba(255,255,255,.16)', borderRadius: 10, boxShadow: '0 10px 30px rgba(0,0,0,.55)', padding: 6, minWidth: 150 }}>
+                <div onClick={(e) => { e.stopPropagation(); setOpenKey(null); setMenuPos(null); }} style={{ position: 'fixed', inset: 0, zIndex: 10000 }} />
+                <div style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, transform: 'translateX(-50%)', zIndex: 10001, background: '#14141f', border: '1px solid rgba(255,255,255,.16)', borderRadius: 10, boxShadow: '0 10px 30px rgba(0,0,0,.55)', padding: 6, minWidth: 150 }}>
                   {[
                     { href: st.href, label: st.hrefLabel },
                     ...(st.href2 ? [{ href: st.href2, label: st.hrefLabel2 }] : []),
