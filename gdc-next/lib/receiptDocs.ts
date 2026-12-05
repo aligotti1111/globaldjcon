@@ -140,6 +140,8 @@ interface BookingDocRow {
   event_type: string | null;
   event_date: string | null;
   venue_name: string | null;
+  venue_type: string | null;
+  venue_type_desc: string | null;
   currency: string | null;
   start_time: string | null;
   end_time: string | null;
@@ -262,7 +264,7 @@ export async function buildBookingDocAttachment(
   try {
     const { data: bData } = await admin
       .from('bookings')
-      .select('dj_type, event_type, event_date, venue_name, currency, start_time, end_time, cocktail_needed, cocktail_start_time, cocktail_same_room, ceremony_needed, ceremony_start_time, ceremony_same_room, package_title, package_details, set_type, equipment, quoted_rate, counter_rate, offer_amount, tax_pct, tax_amount, total_with_tax, deposit_amount, status_overrides, requester_name, requester_id, host_email, receipt_overrides, addons')
+      .select('dj_type, event_type, event_date, venue_name, venue_type, venue_type_desc, currency, start_time, end_time, cocktail_needed, cocktail_start_time, cocktail_same_room, ceremony_needed, ceremony_start_time, ceremony_same_room, package_title, package_details, set_type, equipment, quoted_rate, counter_rate, offer_amount, tax_pct, tax_amount, total_with_tax, deposit_amount, status_overrides, requester_name, requester_id, host_email, receipt_overrides, addons')
       .eq('id', args.bookingId)
       .maybeSingle();
     const b = bData as BookingDocRow | null;
@@ -363,6 +365,17 @@ export async function buildBookingDocAttachment(
     const setTime = (b.start_time || b.end_time)
       ? `${fmtTime(b.start_time)}${b.end_time ? ` – ${fmtTime(b.end_time)}` : ''}`
       : '';
+    // For a club/bar booking the EVENT title reflects the venue type the host
+    // picked on the request: 'club' -> Club, 'bar' -> Bar, 'Other - X' -> X.
+    const clubEventTitle = (() => {
+      const vt = (b.venue_type || '').trim();
+      if (!vt) return 'Club / Bar';
+      if (/^other\b/i.test(vt)) {
+        const custom = vt.replace(/^other\s*[-–—:]?\s*/i, '').trim();
+        return custom || 'Other';
+      }
+      return vt.charAt(0).toUpperCase() + vt.slice(1);
+    })();
     if (isClub) {
       if (b.set_type) details.push({ label: 'Set type', value: b.set_type });
       if (b.equipment) details.push({ label: 'Equipment', value: EQUIPMENT_LABEL[b.equipment] || b.equipment });
@@ -733,7 +746,7 @@ export async function buildBookingDocAttachment(
         email: ovStr(ov?.clientEmail, args.clientEmail || b.host_email),
       },
       event: {
-        title: ovStr(ov?.eventType, eventLabel(b.event_type)),
+        title: ovStr(ov?.eventType, isClub ? clubEventTitle : eventLabel(b.event_type)),
         dateText: ovStr(ov?.eventDate, friendlyDate(b.event_date)),
         timeText: ovStr(ov?.eventTime, weddingTimeText || setTime || null),
         venue: ovStr(ov?.venue, b.venue_name),
