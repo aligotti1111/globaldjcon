@@ -213,6 +213,26 @@ export default function ClubBookingTab({
     bookingSettings.club_bookings_per_day,
   ]);
 
+  // A rate of 0 (or blank) is never a real price — block saving until every
+  // VISIBLE rate field (for the chosen equipment tier + rate type) is > 0.
+  // Offers mode has no rate fields, so it's always complete.
+  const ratesComplete = useMemo(() => {
+    if (ratesDraft.global_rate_type === 'offers') return true;
+    const isHourly = ratesDraft.global_rate_type === 'hourly';
+    const fSys = (isHourly ? 'rate_hourly_with_system' : 'rate_with_system') as keyof RatesDraft;
+    const fDecks = (isHourly ? 'rate_hourly_with_decks' : 'rate_with_decks') as keyof RatesDraft;
+    const fNone = (isHourly ? 'rate_hourly_no_equip' : 'rate_no_equip') as keyof RatesDraft;
+    const needed: (keyof RatesDraft)[] = equipFull
+      ? [fSys, fDecks, fNone]
+      : equipDecks
+        ? [fDecks, fNone]
+        : equipNone
+          ? [fNone]
+          : [];
+    if (needed.length === 0) return true;
+    return needed.every((f) => Number(ratesDraft[f]) > 0);
+  }, [ratesDraft, equipFull, equipDecks, equipNone]);
+
   // Bubble dirty state up to parent (powers the page-leave warning AND
   // the master Save All button's enable state).
   const onDirtyChangeRef = useRef(onDirtyChange);
@@ -233,6 +253,8 @@ export default function ClubBookingTab({
   }, [activationIncomplete]);
 
   function commitRates() {
+    // Never persist a 0/blank rate for a visible equipment tier.
+    if (!ratesComplete) return;
     setLastChangedField('rates');
     patch({
       equip_full: equipDraft.equip_full,
@@ -668,7 +690,9 @@ export default function ClubBookingTab({
                         nothing's dirty so the user knows they're up to date. */}
                     <div className={styles.rateSaveRow}>
                       <div className={styles.rateSaveStatus}>
-                        {ratesSaveStatus === 'saved' ? (
+                        {!ratesComplete ? (
+                          <span style={{ color: 'var(--amber)' }}>Enter a rate above $0 to save</span>
+                        ) : ratesSaveStatus === 'saved' ? (
                           <span style={{ color: 'var(--neon)' }}>✓ Saved</span>
                         ) : (ratesDirty || equipDirty) ? (
                           <span style={{ color: 'var(--amber)' }}>● Unsaved changes</span>
@@ -679,8 +703,8 @@ export default function ClubBookingTab({
                       <button
                         type="button"
                         onClick={commitRates}
-                        disabled={!(ratesDirty || equipDirty)}
-                        className={`${styles.rateSaveBtn} ${(ratesDirty || equipDirty) ? styles.rateSaveBtnEnabled : ''}`}
+                        disabled={!(ratesDirty || equipDirty) || !ratesComplete}
+                        className={`${styles.rateSaveBtn} ${((ratesDirty || equipDirty) && ratesComplete) ? styles.rateSaveBtnEnabled : ''}`}
                       >
                         Save Equipment & Rates
                       </button>
