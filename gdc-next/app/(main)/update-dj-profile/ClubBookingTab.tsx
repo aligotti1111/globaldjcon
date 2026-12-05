@@ -233,6 +233,10 @@ export default function ClubBookingTab({
     return needed.every((f) => Number(ratesDraft[f]) > 0);
   }, [ratesDraft, equipFull, equipDecks, equipNone]);
 
+  // Set true when the DJ clicks Save with a blank/0 rate — lights the empty
+  // rate fields red until they're filled in.
+  const [showRateError, setShowRateError] = useState(false);
+
   // Bubble dirty state up to parent (powers the page-leave warning AND
   // the master Save All button's enable state).
   const onDirtyChangeRef = useRef(onDirtyChange);
@@ -253,8 +257,13 @@ export default function ClubBookingTab({
   }, [activationIncomplete]);
 
   function commitRates() {
-    // Never persist a 0/blank rate for a visible equipment tier.
-    if (!ratesComplete) return;
+    // Never persist a 0/blank rate for a visible equipment tier — instead
+    // flag the empty fields red and prompt the DJ to fill them in.
+    if (!ratesComplete) {
+      setShowRateError(true);
+      return;
+    }
+    setShowRateError(false);
     setLastChangedField('rates');
     patch({
       equip_full: equipDraft.equip_full,
@@ -296,6 +305,7 @@ export default function ClubBookingTab({
   function setRateField(field: keyof RatesDraft, value: string | number) {
     setRatesDraft((prev) => ({ ...prev, [field]: value }));
     if (ratesSaveStatus !== 'idle') setRatesSaveStatus('idle');
+    if (showRateError) setShowRateError(false);
   }
 
   // ── Booking window (autosave) ─────────────────────────────────────
@@ -636,6 +646,7 @@ export default function ClubBookingTab({
                                 label={`Rate with Sound System & Decks/Controller${hourlySuffix}`}
                                 symbol={currentCurrency.symbol}
                                 perHour={isHourly}
+                                showError={showRateError}
                                 value={vSys}
                                 onChange={(v) => setRateField(fSys as keyof RatesDraft, v)}
                               />
@@ -643,6 +654,7 @@ export default function ClubBookingTab({
                                 label={`Rate with Decks/Controller only${hourlySuffix}`}
                                 symbol={currentCurrency.symbol}
                                 perHour={isHourly}
+                                showError={showRateError}
                                 value={vDecks}
                                 onChange={(v) => setRateField(fDecks as keyof RatesDraft, v)}
                               />
@@ -650,6 +662,7 @@ export default function ClubBookingTab({
                                 label={`Rate with venue providing all equipment${hourlySuffix}`}
                                 symbol={currentCurrency.symbol}
                                 perHour={isHourly}
+                                showError={showRateError}
                                 value={vNone}
                                 onChange={(v) => setRateField(fNone as keyof RatesDraft, v)}
                               />
@@ -661,6 +674,7 @@ export default function ClubBookingTab({
                                 label={`Rate with Decks/Controller only${hourlySuffix}`}
                                 symbol={currentCurrency.symbol}
                                 perHour={isHourly}
+                                showError={showRateError}
                                 value={vDecks}
                                 onChange={(v) => setRateField(fDecks as keyof RatesDraft, v)}
                               />
@@ -668,6 +682,7 @@ export default function ClubBookingTab({
                                 label={`Rate with venue providing all equipment${hourlySuffix}`}
                                 symbol={currentCurrency.symbol}
                                 perHour={isHourly}
+                                showError={showRateError}
                                 value={vNone}
                                 onChange={(v) => setRateField(fNone as keyof RatesDraft, v)}
                               />
@@ -690,8 +705,8 @@ export default function ClubBookingTab({
                         nothing's dirty so the user knows they're up to date. */}
                     <div className={styles.rateSaveRow}>
                       <div className={styles.rateSaveStatus}>
-                        {!ratesComplete ? (
-                          <span style={{ color: 'var(--amber)' }}>Enter a rate above $0 to save</span>
+                        {showRateError ? (
+                          <span style={{ color: '#ff5a5a' }}>Please enter a rate above $0.</span>
                         ) : ratesSaveStatus === 'saved' ? (
                           <span style={{ color: 'var(--neon)' }}>✓ Saved</span>
                         ) : (ratesDirty || equipDirty) ? (
@@ -703,8 +718,8 @@ export default function ClubBookingTab({
                       <button
                         type="button"
                         onClick={commitRates}
-                        disabled={!(ratesDirty || equipDirty) || !ratesComplete}
-                        className={`${styles.rateSaveBtn} ${((ratesDirty || equipDirty) && ratesComplete) ? styles.rateSaveBtnEnabled : ''}`}
+                        disabled={!(ratesDirty || equipDirty) && ratesComplete}
+                        className={`${styles.rateSaveBtn} ${((ratesDirty || equipDirty) || !ratesComplete) ? styles.rateSaveBtnEnabled : ''}`}
                       >
                         Save Equipment & Rates
                       </button>
@@ -1245,14 +1260,17 @@ function SectionHint({
 // RateInput — labelled currency-symbol-prefixed numeric input for a rate.
 // ─────────────────────────────────────────────────────────────────────────
 function RateInput({
-  label, symbol, value, onChange, perHour,
+  label, symbol, value, onChange, perHour, showError,
 }: {
   label: string;
   symbol: string;
   value: string;
   onChange: (v: string) => void;
   perHour?: boolean;
+  showError?: boolean;
 }) {
+  // Light the box red when the DJ tried to save with this rate blank or 0.
+  const invalid = !!showError && !(Number(value) > 0);
   return (
     <div className={styles.rateFieldGroup} style={{ textAlign: 'center' }}>
       <label className={styles.rateFieldLabel}>{label}</label>
@@ -1260,7 +1278,7 @@ function RateInput({
           a neon ✓ once a rate has been entered. A neon "per hour" sits to the
           right of the box on hourly rates. */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-        <div className={styles.rateInputWrap} style={{ maxWidth: 150, gap: 3, position: 'relative' }}>
+        <div className={styles.rateInputWrap} style={{ maxWidth: 150, gap: 3, position: 'relative', borderColor: invalid ? '#ff5a5a' : undefined, boxShadow: invalid ? '0 0 0 1px #ff5a5a' : undefined }}>
           <span className={styles.rateSymbol}>{symbol}</span>
           <input
             type="number"
