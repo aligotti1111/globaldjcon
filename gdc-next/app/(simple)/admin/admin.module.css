@@ -378,7 +378,7 @@
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 6px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 .unclaimedBadge {
   display: inline-block;
