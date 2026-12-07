@@ -579,7 +579,21 @@ function SubscribeInner({ isLoggedIn, currentTier, currentState, source, accessU
                   {cardLoading ? 'Opening…' : 'Update payment'}
                 </button>
               )}
-              {hasStripeSub && (cancelIsScheduled ? (
+              {!hasStripeSub ? (
+                // Free / comp tier with no active subscription: there's nothing
+                // to cancel, so the item shows muted and does nothing.
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.manageMenuItem}
+                  disabled
+                  title="No active subscription to cancel"
+                  style={{ opacity: 0.4, cursor: 'default' }}
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M15 9l-6 6M9 9l6 6" /></svg>
+                  Cancel subscription
+                </button>
+              ) : cancelIsScheduled ? (
                 <button type="button" role="menuitem" className={`${styles.manageMenuItem} ${styles.manageMenuItemAccent}`} onClick={() => { setManageOpen(false); cancelSub('resume'); }} disabled={cancelBusy}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9 9 0 0 0-6.36 2.64L3 8" /><path d="M3 3v5h5" /></svg>
                   {cancelBusy ? 'Working…' : 'Resume subscription'}
@@ -589,7 +603,7 @@ function SubscribeInner({ isLoggedIn, currentTier, currentState, source, accessU
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M15 9l-6 6M9 9l6 6" /></svg>
                   Cancel subscription
                 </button>
-              ))}
+              )}
             </div>
           )}
         </div>
