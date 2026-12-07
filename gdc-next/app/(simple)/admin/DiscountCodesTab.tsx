@@ -149,8 +149,8 @@ export default function DiscountCodesTab({ initialCodes }: { initialCodes: Disco
         DJs enter it in the same “Apply Promo Code” box and the discount applies when they pick a plan.
       </p>
 
-      <div className={styles.formGrid} style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
-        <div className={styles.formGroup}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '.6rem' }}>
+        <div className={styles.formGroup} style={{ flex: '1 1 120px', minWidth: 0 }}>
           <label className={styles.formLabel}>Code{editingId ? ' (can’t be changed)' : ''}</label>
           <input
             className={styles.formInput}
@@ -161,7 +161,7 @@ export default function DiscountCodesTab({ initialCodes }: { initialCodes: Disco
             disabled={!!editingId}
           />
         </div>
-        <div className={styles.formGroup}>
+        <div className={styles.formGroup} style={{ flex: '1 1 110px', minWidth: 0 }}>
           <label className={styles.formLabel}>Percent off</label>
           <select className={styles.formSelect} value={percent} onChange={(e) => setPercent(Number(e.target.value))}>
             {PERCENTS.map((p) => (
@@ -169,7 +169,7 @@ export default function DiscountCodesTab({ initialCodes }: { initialCodes: Disco
             ))}
           </select>
         </div>
-        <div className={styles.formGroup}>
+        <div className={styles.formGroup} style={{ flex: '1 1 150px', minWidth: 0 }}>
           <label className={styles.formLabel}>Applies to</label>
           <select className={styles.formSelect} value={appliesTo} onChange={(e) => setAppliesTo(e.target.value as 'monthly' | 'yearly' | 'both')}>
             <option value="monthly">First month (monthly plans)</option>
@@ -177,7 +177,7 @@ export default function DiscountCodesTab({ initialCodes }: { initialCodes: Disco
             <option value="both">Every payment (forever)</option>
           </select>
         </div>
-        <div className={styles.formGroup}>
+        <div className={styles.formGroup} style={{ flex: '1 1 120px', minWidth: 0 }}>
           <label className={styles.formLabel}>Max uses (blank = unlimited)</label>
           <input
             className={styles.formInput}
@@ -188,7 +188,7 @@ export default function DiscountCodesTab({ initialCodes }: { initialCodes: Disco
             placeholder="Unlimited"
           />
         </div>
-        <div className={styles.formGroup}>
+        <div className={styles.formGroup} style={{ flex: '1 1 130px', minWidth: 0 }}>
           <label className={styles.formLabel}>Code expires (blank = never)</label>
           <input
             className={styles.formInput}
@@ -197,26 +197,28 @@ export default function DiscountCodesTab({ initialCodes }: { initialCodes: Disco
             onChange={(e) => setExpiresAt(e.target.value)}
           />
         </div>
-      </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: '.75rem', marginTop: '.6rem' }}>
+        {/* Create button sits on the same row as the fields (bottom-aligned). */}
         <button
           type="button"
           onClick={submit}
           disabled={busy}
           className={`${styles.btn} ${styles.btnAdmin}`}
+          style={{ flex: '0 0 auto', whiteSpace: 'nowrap' }}
         >
           {busy ? 'Saving…' : editingId ? 'Save Changes' : 'Create Discount Code'}
         </button>
         {editingId && (
-          <button type="button" onClick={resetForm} disabled={busy} className={`${styles.btn} ${styles.btnOutline}`}>
+          <button type="button" onClick={resetForm} disabled={busy} className={`${styles.btn} ${styles.btnOutline}`} style={{ flex: '0 0 auto' }}>
             Cancel
           </button>
         )}
-        {fb && (
-          <span className={`${styles.formFb} ${fb.ok ? styles.formFbOk : styles.formFbErr}`}>{fb.msg}</span>
-        )}
       </div>
+
+      {fb && (
+        <div style={{ marginTop: '.6rem' }}>
+          <span className={`${styles.formFb} ${fb.ok ? styles.formFbOk : styles.formFbErr}`}>{fb.msg}</span>
+        </div>
+      )}
 
       {/* Existing codes */}
       <div className={styles.usersHeaderBar} style={{ marginTop: '1.5rem' }}>
