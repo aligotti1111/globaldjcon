@@ -193,13 +193,18 @@ function DateField({
           type="date"
           min={min}
           value={value || ''}
-          onChange={(e) => onChange(e.target.value || null)}
+          onChange={(e) => {
+            onChange(e.target.value || null);
+            // Close the calendar once a day is picked (blur dismisses the
+            // native picker in browsers that keep it open after selection).
+            e.currentTarget.blur();
+          }}
           // Desktop browsers (esp. Safari) don't pop a calendar when a bare
           // date input is clicked — force it open with showPicker() on
-          // click/focus. The input stays interactive, so day selection still
-          // commits through onChange normally.
+          // click. The input stays interactive, so day selection still
+          // commits through onChange normally. (Opening on focus too would
+          // re-open it right after a pick, so we open on click only.)
           onClick={(e) => { try { (e.currentTarget as HTMLInputElement & { showPicker?: () => void }).showPicker?.(); } catch { /* not supported */ } }}
-          onFocus={(e) => { try { (e.currentTarget as HTMLInputElement & { showPicker?: () => void }).showPicker?.(); } catch { /* not supported */ } }}
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', border: 0, padding: 0, margin: 0, colorScheme: 'dark' }}
           aria-label={placeholder}
         />
