@@ -87,13 +87,20 @@ export default function HostPipelineStrip({
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpenKey(null);
     }
     function onKey(e: KeyboardEvent) { if (e.key === 'Escape') setOpenKey(null); }
+    // The menu is position:fixed, captured from the trigger's rect on open, so it
+    // would drift from the icon once the page scrolls — close it on any scroll/resize.
+    function onShift() { setOpenKey(null); setMenuPos(null); }
     document.addEventListener('mousedown', onDown);
     document.addEventListener('touchstart', onDown);
     document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onShift, true);
+    window.addEventListener('resize', onShift);
     return () => {
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('touchstart', onDown);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onShift, true);
+      window.removeEventListener('resize', onShift);
     };
   }, [openKey]);
 
