@@ -27,6 +27,8 @@ export default async function DjsDirectoryPage() {
     .eq('role', 'dj')
     .not('slug', 'is', null)
     .or('profile_private.is.null,profile_private.eq.false')
+    // Admin-disabled accounts drop out of the directory.
+    .or('disabled.is.null,disabled.eq.false')
     .order('created_at', { ascending: false })
     .returns<HomeDj[]>();
 
