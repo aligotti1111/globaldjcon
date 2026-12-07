@@ -241,10 +241,10 @@ export default function SiteSalesTab({ initialSales }: { initialSales: SiteSaleR
               const h: React.CSSProperties = { fontFamily: "'Space Mono', monospace", fontSize: '.58rem', letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--muted)' };
               return (
                 <>
-                  <div style={{ ...h, flex: 1.4, minWidth: 150 }}>Sale</div>
-                  <div style={{ ...h, flex: 1, minWidth: 110 }}>Applies</div>
-                  <div style={{ ...h, flex: 1.2, minWidth: 150 }}>Window</div>
-                  <div style={{ ...h, flex: '0 0 120px', textAlign: 'right' }}>Actions</div>
+                  <div style={{ ...h, flex: 1.2, minWidth: 130 }}>Sale</div>
+                  <div style={{ ...h, flex: 1, minWidth: 100 }}>Applies</div>
+                  <div style={{ ...h, flex: 1, minWidth: 100 }}>Window</div>
+                  <div style={{ ...h, flex: '0 0 250px', textAlign: 'right' }}>Actions</div>
                 </>
               );
             })()}
@@ -282,7 +282,7 @@ export default function SiteSalesTab({ initialSales }: { initialSales: SiteSaleR
                   : 'Every payment'}
               </div>
               <div className={styles.arDetail}>{fmtDate(s.starts_at)} → {fmtDate(s.ends_at)}</div>
-              <div style={{ display: 'flex', gap: '.4rem', flexWrap: 'wrap', flex: '0 0 auto', justifyContent: 'flex-end' }}>
+              <div style={{ display: 'flex', gap: '.4rem', flexWrap: 'nowrap', flex: '0 0 250px', justifyContent: 'flex-end' }}>
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); startEdit(s); }}
