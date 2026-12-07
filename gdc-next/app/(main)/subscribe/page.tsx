@@ -24,6 +24,8 @@ export default async function SubscribePage() {
   let currentTier: Tier = 0;
   let currentState: AccessState = 'none';
   let source: AccessSource = null;
+  let stripeSubId: string | null = null;
+  let stripeCustId: string | null = null;
   let accessUntil: string | null = null;
   // Admin/code comp expiry, surfaced separately so a paid subscriber who ALSO
   // has a comp beyond their billing period shows "active until <comp date>" if
@@ -50,7 +52,7 @@ export default async function SubscribePage() {
   if (user) {
     const { data } = await supabase
       .from('users')
-      .select('sub_tier, sub_status, sub_period_end, comp_tier, comp_expires_at, comp_source, dj_type, stripe_subscription_id')
+      .select('sub_tier, sub_status, sub_period_end, comp_tier, comp_expires_at, comp_source, dj_type, stripe_subscription_id, stripe_customer_id')
       .eq('id', user.id)
       .maybeSingle();
     const fields = data as unknown as (AccessFields & {
@@ -58,9 +60,12 @@ export default async function SubscribePage() {
       comp_expires_at?: string | null;
       dj_type?: string | null;
       stripe_subscription_id?: string | null;
+      stripe_customer_id?: string | null;
     }) | null;
     if (fields?.dj_type === 'club' || fields?.dj_type === 'mobile') djType = fields.dj_type;
     if (fields?.comp_expires_at) compUntil = fields.comp_expires_at;
+    stripeSubId = fields?.stripe_subscription_id ?? null;
+    stripeCustId = fields?.stripe_customer_id ?? null;
     if (fields) {
       const access = getAccess(fields);
       currentTier = access.tier;
@@ -111,6 +116,8 @@ export default async function SubscribePage() {
       djType={djType}
       currentInterval={currentInterval}
       cancelScheduled={cancelScheduled}
+      hasStripeSub={source === 'stripe' && !!stripeSubId}
+      hasBillingHistory={!!stripeCustId}
       liveSales={liveSales}
     />
   );
