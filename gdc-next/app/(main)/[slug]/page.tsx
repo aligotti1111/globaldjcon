@@ -197,6 +197,11 @@ export default async function DjProfilePage({ params }: PageProps) {
     notFound();
   }
 
+  // Admin-disabled account → not publicly reachable.
+  if ((profile as { disabled?: boolean | null }).disabled) {
+    notFound();
+  }
+
   // ── Step 4: privacy check ───────────────────────────────────────────
   // Determine if the viewer IS the profile owner. Only the owner can view
   // a private profile; everyone else gets a block message.
