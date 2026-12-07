@@ -25,7 +25,7 @@ const FROM = 'Global DJ Connect <info@globaldjconnect.com>';
 const REPLY_TO = 'info@globaldjconnect.com';
 const MIN_HOURS_BETWEEN = 20; // effectively once per day
 
-export interface Flags { hasPackage: boolean; hasEquip: boolean; hasPayment: boolean; }
+export interface Flags { hasPackage: boolean; hasEquip: boolean; hasRate: boolean; hasPayment: boolean; }
 
 // The data-driven booking flags we can verify server-side.
 export function bookingFlags(
@@ -45,13 +45,28 @@ export function bookingFlags(
           (pkg.reqAll === true || packageTiers(pkg).length > 0)
       )
   );
+  // Club/bar DJs also need a rate configured so hosts see a price. Offers mode
+  // (hosts send an offer) needs no rate; otherwise at least one rate field must
+  // be a positive number.
+  const hasRate =
+    (bs?.global_rate_type || '') === 'offers' ||
+    bs?.allow_offers === true ||
+    [
+      bs?.rate_with_system, bs?.rate_with_decks, bs?.rate_no_equip,
+      bs?.rate_hourly_with_system, bs?.rate_hourly_with_decks, bs?.rate_hourly_no_equip,
+    ].some((v) => Number(v) > 0);
   const hasPayment = usableMethods(methods || []).length > 0 || stripeReady === true;
-  return { hasPackage, hasEquip, hasPayment };
+  return { hasPackage, hasEquip, hasRate, hasPayment };
 }
 
-// Setup completeness — same logic as the public-profile gate + banner.
+// Setup completeness — the BARE MINIMUM for a host to actually book the DJ.
+// Booking settings have working defaults, so they don't need touching; the
+// reminder only fires until the DJ has done this much:
+//   • mobile:  at least one package;
+//   • club/bar: equipment picked AND a rate set (or offers mode).
+// Payments and the rest are optional nudges, not blockers.
 export function isSetupComplete(djType: string | null, f: Flags): boolean {
-  return djType === 'club' ? f.hasEquip : f.hasPackage;
+  return djType === 'club' ? (f.hasEquip && f.hasRate) : f.hasPackage;
 }
 
 // The full step list for the DJ's type, mirroring the in-app SetupChecklist.
