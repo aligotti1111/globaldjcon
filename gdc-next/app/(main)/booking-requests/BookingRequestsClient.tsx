@@ -1008,16 +1008,94 @@ export default function BookingRequestsClient({
     }
   }
 
-  // Block — DJ side. Adds requester to blocked_users array; auto-denies
-  // any pending bookings from them; removes them from the visible list.
+  // Cancel every PENDING request from this host (their confirmed/approved
+  // bookings are never touched). Server write + local list update. Shared by
+  // the full-block and the request-restrict paths.
+  async function cancelPendingFrom(userId: string) {
+    const supabase = createClient();
+    await supabase
+      .from('bookings')
+      .update({ status: 'denied', updated_at: new Date().toISOString() } as unknown as never)
+      .eq('requester_id', userId)
+      .eq('dj_id', currentUser.id)
+      .eq('status', 'pending');
+  }
+
+  // Request-restrict — the lighter action used when a FULL block isn't allowed
+  // (an approved, upcoming booking with this host is still live). Adds them to
+  // no_request_users so they can't send NEW requests, cancels any pending ones,
+  // but leaves messaging and the confirmed booking exactly as they are.
+  async function restrictRequests(userId: string) {
+    const supabase = createClient();
+    try {
+      // Merge against the stored list so we never clobber other entries.
+      const { data: cur } = await supabase
+        .from('users')
+        .select('no_request_users')
+        .eq('id', currentUser.id)
+        .maybeSingle();
+      const existing = (cur as { no_request_users?: string[] | null } | null)?.no_request_users || [];
+      const updated = [...new Set([...existing, userId])];
+      const { error } = await supabase
+        .from('users')
+        .update({ no_request_users: updated } as unknown as never)
+        .eq('id', currentUser.id);
+      if (error) throw error;
+      await cancelPendingFrom(userId);
+      // Drop only their pending/counter cards; keep the approved booking shown.
+      setIncoming((prev) =>
+        prev.filter((b) => !(b.requester_id === userId && (b.status === 'pending' || b.status === 'counter')))
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unknown error';
+      alert('Error: ' + msg);
+    }
+  }
+
+  // Block — DJ side. If the host has a confirmed, upcoming booking with us a
+  // full block is disallowed (it would sever an active engagement) — we offer
+  // to stop future requests instead. Otherwise: add to blocked_users, cancel
+  // any pending requests, and remove them from the visible list.
   async function blockUser(userId: string, userName: string) {
+    const supabase = createClient();
+
+    // Is there a confirmed (approved) booking with an event date today or
+    // later? A past event is a completed commitment and does NOT prevent a
+    // full block. Local date key (YYYY-MM-DD) matches the stored event_date.
+    const todayKey = new Date().toLocaleDateString('en-CA');
+    let hasConfirmedUpcoming = false;
+    try {
+      const { data } = await supabase
+        .from('bookings')
+        .select('id')
+        .eq('dj_id', currentUser.id)
+        .eq('requester_id', userId)
+        .eq('status', 'approved')
+        .gte('event_date', todayKey)
+        .limit(1);
+      hasConfirmedUpcoming = Array.isArray(data) && data.length > 0;
+    } catch {
+      // If the check fails, fall through to the normal block flow rather than
+      // silently doing nothing.
+    }
+
+    if (hasConfirmedUpcoming) {
+      if (!(await confirm({
+        title: `Can’t block ${userName}`,
+        message: 'You have a confirmed upcoming booking with them, so they can’t be fully blocked. You can stop them from sending any NEW booking requests — your current booking and messages stay exactly as they are. Any pending requests will be cancelled.',
+        confirmLabel: 'Stop future requests',
+        variant: 'danger',
+      }))) return;
+      await restrictRequests(userId);
+      return;
+    }
+
     if (!(await confirm({
       title: `Block ${userName}?`,
-      message: 'They will no longer be able to send you booking requests or messages.',
+      message: 'They will no longer be able to send you booking requests or messages. Any pending requests from them will be cancelled.',
       confirmLabel: 'Block',
       variant: 'danger',
     }))) return;
-    const supabase = createClient();
     try {
       const updated = [...new Set([...blocked, userId])];
       const { error } = await supabase
@@ -1028,12 +1106,7 @@ export default function BookingRequestsClient({
       setBlocked(updated);
       // Deny pending bookings from this user. Server-side update + filter the
       // local list so they vanish from the UI.
-      await supabase
-        .from('bookings')
-        .update({ status: 'denied', updated_at: new Date().toISOString() } as unknown as never)
-        .eq('requester_id', userId)
-        .eq('dj_id', currentUser.id)
-        .eq('status', 'pending');
+      await cancelPendingFrom(userId);
       setIncoming((prev) =>
         prev
           .map((b) => (b.requester_id === userId && b.status === 'pending' ? { ...b, status: 'denied' } : b))
