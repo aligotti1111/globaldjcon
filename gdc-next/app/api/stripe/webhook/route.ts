@@ -56,7 +56,6 @@ import { getStripe } from '@/lib/stripe/server';
 import { createAdminClient, resolveUserEmail } from '@/lib/supabase/admin';
 import { planForPrice } from '@/lib/stripe/config';
 import { sendSubscribedEmail } from '@/lib/email/subscriptionEmails';
-import { sendActivationWelcome } from '@/lib/activationEmail';
 
 export const runtime = 'nodejs';
 
@@ -144,22 +143,65 @@ async function applySubscription(admin: Admin, subscriptionId: string) {
   // Welcome email — only on the transition INTO active from a non-active state
   // (new subscription or a resume after a lapse), never on routine renewals.
   if (status === 'active' && prevStatus !== 'active' && tier >= 1) {
+    // Amount just charged (the first invoice) and the amount of the NEXT charge,
+    // so the welcome email states both along with the renew date.
+    let paidCents: number | null = null;
+    let nextCents: number | null = null;
+    let currency = 'usd';
+    try {
+      const latestId = typeof sub.latest_invoice === 'string'
+        ? sub.latest_invoice
+        : (sub.latest_invoice?.id ?? null);
+      if (latestId) {
+        const inv = await stripe.invoices.retrieve(latestId);
+        if (typeof inv.amount_paid === 'number') paidCents = inv.amount_paid;
+        if (inv.currency) currency = inv.currency;
+      }
+    } catch { /* best effort — the email still sends without the figure */ }
+    try {
+      // The upcoming invoice is the true next charge (it reflects any coupon that
+      // still applies next period). Fall back to the plain recurring price when
+      // the preview isn't available.
+      const up = await (stripe.invoices as unknown as {
+        retrieveUpcoming: (a: { subscription: string }) => Promise<{ total?: number; amount_due?: number; currency?: string }>;
+      }).retrieveUpcoming({ subscription: sub.id });
+      nextCents = typeof up.total === 'number' ? up.total : (typeof up.amount_due === 'number' ? up.amount_due : null);
+      if (up.currency) currency = up.currency;
+    } catch { /* fall through to unit_amount */ }
+    if (nextCents == null) {
+      const unit = sub.items?.data?.[0]?.price?.unit_amount;
+      nextCents = typeof unit === 'number' ? unit : null;
+    }
     try {
       const email = await resolveUserEmail(userId);
       if (email) {
-        await sendSubscribedEmail(email, { tier, interval: plan?.interval ?? null, renewIso: periodEnd, djType });
+        await sendSubscribedEmail(email, {
+          tier, interval: plan?.interval ?? null, renewIso: periodEnd, djType,
+          paidCents, nextCents, currency,
+        });
       }
     } catch (e) {
       console.warn('[stripe/webhook] subscribed email failed', e);
     }
-    // First-touch onboarding: also send the "your booking engine is X steps
-    // from active" email (covers promo/discount + paid signups). Self-gates to
-    // first-time + incomplete setup, so it never fires on renewals or for a DJ
-    // who's already live.
-    await sendActivationWelcome(
-      admin as unknown as Parameters<typeof sendActivationWelcome>[0],
-      userId,
-    );
+    // We no longer send the separate "finish setup" email right now — it was
+    // redundant with the welcome above. Instead we SEED the reminder series so
+    // the daily activate-reminders cron sends the first nudge ~a day later, and
+    // ONLY if setup is still incomplete by then. (MIN_HOURS_BETWEEN in the cron
+    // holds the first send off for ~20h; completing setup cancels it.)
+    try {
+      const nowIso = new Date().toISOString();
+      await admin
+        .from('users')
+        .update({
+          activate_welcome_sent: true,
+          activate_reminder_first_at: nowIso,
+          activate_reminder_last_at: nowIso,
+          activate_reminder_count: 0,
+        } as unknown as never)
+        .eq('id', userId);
+    } catch (e) {
+      console.warn('[stripe/webhook] seed activate-reminder series failed', e);
+    }
   }
 
   // Record a discount-code / site-sale redemption if this subscription carried
