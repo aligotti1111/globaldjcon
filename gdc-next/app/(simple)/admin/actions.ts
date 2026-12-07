@@ -356,6 +356,14 @@ export async function setUserDisabledAction(
   );
   if (error) return { success: false, error: 'Update failed: ' + error.message };
 
+  // Banning only blocks sign-in; the public directory + profile read the users
+  // table, so also flag the row so a disabled DJ drops out of the directory and
+  // their public profile returns not-found until re-enabled.
+  await admin
+    .from('users')
+    .update({ disabled } as unknown as never)
+    .eq('id', userId);
+
   revalidatePath('/admin');
   return { success: true };
 }
