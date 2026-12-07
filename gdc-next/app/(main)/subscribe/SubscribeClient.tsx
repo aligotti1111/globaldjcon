@@ -544,7 +544,7 @@ function SubscribeInner({ isLoggedIn, currentTier, currentState, source, accessU
       {/* Subscribed → a static "Manage subscription" menu button, top-LEFT of the
           page. Opens a dropdown with Invoices / Update payment / Cancel (or
           Resume). Only for a PAID subscriber — comps have nothing to manage. */}
-      {isSubscribed && (hasStripeSub || hasBillingHistory) && !confirmCancel && (
+      {(hasStripeSub || hasBillingHistory) && !confirmCancel && (
         <div className={styles.manageMenuWrap} ref={manageMenuRef}>
           <button
             type="button"
