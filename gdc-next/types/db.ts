@@ -33,6 +33,10 @@ export interface UserProfile {
   avatar_url: string | null;
   email_verified: boolean;
   blocked_users: string[] | null;
+  // Hosts stopped from sending NEW booking requests (but messaging and any
+  // existing confirmed booking stay intact). Used when a DJ wants to turn off
+  // future requests from a host they still have an active booking with.
+  no_request_users: string[] | null;
   booking_settings: string | null; // JSON-stringified
   created_at: string;
   updated_at: string;
