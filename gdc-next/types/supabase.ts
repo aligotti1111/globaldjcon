@@ -525,6 +525,7 @@ export type Database = {
           banner_url: string | null
           bio: string | null
           blocked_users: string[] | null
+          no_request_users: string[] | null
           booking_settings: Json | null
           city: string | null
           claimed: boolean
@@ -606,6 +607,7 @@ export type Database = {
           banner_url?: string | null
           bio?: string | null
           blocked_users?: string[] | null
+          no_request_users?: string[] | null
           booking_settings?: Json | null
           city?: string | null
           claimed?: boolean
@@ -687,6 +689,7 @@ export type Database = {
           banner_url?: string | null
           bio?: string | null
           blocked_users?: string[] | null
+          no_request_users?: string[] | null
           booking_settings?: Json | null
           city?: string | null
           claimed?: boolean
