@@ -70,6 +70,15 @@ interface Props {
   // shows "Active until <date>" even after a reload — not only in the session
   // where they clicked cancel.
   cancelScheduled?: boolean;
+  // True only when there's a REAL Stripe subscription behind the access (a
+  // stripe_subscription_id exists). A plan marked paid in the DB but with no
+  // subscription (bad data / mis-recorded comp) has nothing to cancel, so the
+  // Cancel / Update-payment items stay hidden.
+  hasStripeSub?: boolean;
+  // True when the account has a Stripe customer — so they may have past
+  // invoices worth viewing even if they're now on a free/comp plan with no
+  // active subscription. Keeps the Invoices option reachable.
+  hasBillingHistory?: boolean;
   // Live site-wide PERCENT sales (from the server). The cards show the bigger of
   // any matching sale and the DJ's applied code.
   liveSales?: { percentOff: number; appliesTo: 'monthly' | 'yearly' | 'both' }[];
@@ -171,7 +180,7 @@ const X_SVG = (
   </svg>
 );
 
-function SubscribeInner({ isLoggedIn, currentTier, currentState, source, accessUntil, compUntil, djType, currentInterval, cancelScheduled = false, liveSales = [] }: Props) {
+function SubscribeInner({ isLoggedIn, currentTier, currentState, source, accessUntil, compUntil, djType, currentInterval, cancelScheduled = false, hasStripeSub = false, hasBillingHistory = false, liveSales = [] }: Props) {
   const searchParams = useSearchParams();
   const subResult = searchParams.get('sub'); // 'success' | 'cancelled' | null
 
@@ -535,7 +544,7 @@ function SubscribeInner({ isLoggedIn, currentTier, currentState, source, accessU
       {/* Subscribed → a static "Manage subscription" menu button, top-LEFT of the
           page. Opens a dropdown with Invoices / Update payment / Cancel (or
           Resume). Only for a PAID subscriber — comps have nothing to manage. */}
-      {isSubscribed && isPaid && !confirmCancel && (
+      {isSubscribed && (hasStripeSub || hasBillingHistory) && !confirmCancel && (
         <div className={styles.manageMenuWrap} ref={manageMenuRef}>
           <button
             type="button"
@@ -564,11 +573,13 @@ function SubscribeInner({ isLoggedIn, currentTier, currentState, source, accessU
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 3v18l2-1 2 1 2-1 2 1 2-1 2 1V3l-2 1-2-1-2 1-2-1-2 1-2-1z" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>
                 {invoicesLoading ? 'Loading…' : 'Invoices'}
               </button>
-              <button type="button" role="menuitem" className={styles.manageMenuItem} onClick={() => { setManageOpen(false); updateCard(); }} disabled={cardLoading}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /></svg>
-                {cardLoading ? 'Opening…' : 'Update payment'}
-              </button>
-              {cancelIsScheduled ? (
+              {hasStripeSub && (
+                <button type="button" role="menuitem" className={styles.manageMenuItem} onClick={() => { setManageOpen(false); updateCard(); }} disabled={cardLoading}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /></svg>
+                  {cardLoading ? 'Opening…' : 'Update payment'}
+                </button>
+              )}
+              {hasStripeSub && (cancelIsScheduled ? (
                 <button type="button" role="menuitem" className={`${styles.manageMenuItem} ${styles.manageMenuItemAccent}`} onClick={() => { setManageOpen(false); cancelSub('resume'); }} disabled={cancelBusy}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9 9 0 0 0-6.36 2.64L3 8" /><path d="M3 3v5h5" /></svg>
                   {cancelBusy ? 'Working…' : 'Resume subscription'}
@@ -578,7 +589,7 @@ function SubscribeInner({ isLoggedIn, currentTier, currentState, source, accessU
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M15 9l-6 6M9 9l6 6" /></svg>
                   Cancel subscription
                 </button>
-              )}
+              ))}
             </div>
           )}
         </div>
