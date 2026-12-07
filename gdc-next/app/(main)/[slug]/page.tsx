@@ -197,9 +197,31 @@ export default async function DjProfilePage({ params }: PageProps) {
     notFound();
   }
 
-  // Admin-disabled account → not publicly reachable.
+  // Admin-disabled account → not publicly reachable, with a clear message
+  // rather than a bare 404.
   if ((profile as { disabled?: boolean | null }).disabled) {
-    notFound();
+    return (
+      <div className={styles.statusWrap}>
+        <div className={styles.statusBox}>
+          <h2>Profile not available</h2>
+          <p>This profile is no longer active.</p>
+          <Link
+            href="/djs"
+            style={{
+              display: 'inline-block',
+              marginTop: '1.5rem',
+              color: 'var(--neon)',
+              fontFamily: "'Space Mono',monospace",
+              fontSize: '.72rem',
+              letterSpacing: '.08em',
+              textTransform: 'uppercase',
+            }}
+          >
+            ← Back to Directory
+          </Link>
+        </div>
+      </div>
+    );
   }
 
   // ── Step 4: privacy check ───────────────────────────────────────────
