@@ -277,7 +277,7 @@ export async function POST(req: Request) {
   const admin = createAdminClient();
   const { data: djRow, error: djErr } = await admin
     .from('users')
-    .select('id, name, slug, booking_settings, mob_custom_event_types, mob_specialty_types, timezone')
+    .select('id, name, slug, booking_settings, mob_custom_event_types, mob_specialty_types, timezone, blocked_users, no_request_users')
     .eq('id', djId)
     .maybeSingle<{
       id: string;
@@ -286,9 +286,28 @@ export async function POST(req: Request) {
       booking_settings: string | null;
       mob_custom_event_types: unknown;
       timezone: string | null;
+      blocked_users: string[] | null;
+      no_request_users: string[] | null;
     }>();
   if (djErr) return bad('DJ lookup failed: ' + djErr.message, 500);
   if (!djRow) return bad('DJ not found.', 404);
+
+  // The DJ can turn off incoming requests from a specific host. Two levels:
+  //   • blocked_users     — full block (also cuts messaging).
+  //   • no_request_users  — requests off only; messaging + any existing
+  //                         confirmed booking stay intact.
+  // Either one stops a NEW request here. Enforced server-side (the booking form
+  // never sees these lists), and phrased generically so we don't reveal which.
+  {
+    const noReq = djRow.no_request_users || [];
+    const blk = djRow.blocked_users || [];
+    if (blk.includes(user.id) || noReq.includes(user.id)) {
+      return bad(
+        'This DJ is not accepting new booking requests from you at this time.',
+        403,
+      );
+    }
+  }
 
   const settings: BookingSettings = parseBookingSettings(djRow.booking_settings) || {};
   const djSlug = djRow.slug || deriveSlugFromName(djRow.name) || null;
