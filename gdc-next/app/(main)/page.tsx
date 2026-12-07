@@ -858,7 +858,6 @@ const LANDING_BODY = String.raw`
 </section>
 
 <section id="dashsample" style="padding:56px 0 24px">
-  <link rel="stylesheet" href="/booking-dashboard.css?v=41">
   <div class="wrap">
     <div class="shead reveal">
       <span class="brstep3">Steps 3 &ndash; 7</span>
@@ -1742,6 +1741,14 @@ export default function HomePage() {
         href="/hero.webp"
         fetchPriority="high"
       />
+      {/* Hoist the booking-dashboard stylesheet into <head> as a render-
+          blocking sheet (React dedupes + blocks paint on `precedence`). It used
+          to live as a <link> INSIDE the dangerouslySetInnerHTML body, where the
+          browser fetched it but did NOT block the injected markup from painting
+          — so the dashboard sample flashed unstyled (a giant icon, then reflow)
+          for the split second before it loaded. In <head> it's applied before
+          first paint, so the sample is styled the moment it renders. */}
+      <link rel="stylesheet" href="/booking-dashboard.css?v=41" precedence="default" />
       <style dangerouslySetInnerHTML={LANDING_CSS_HTML} />
       <LandingMarkup />
       {redeemHost && canRedeem && createPortal(
