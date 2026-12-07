@@ -40,6 +40,16 @@ function fmtDate(iso: string | null | undefined): string {
   }
 }
 
+// Money from Stripe (integer minor units) → a currency string, e.g. $25.00.
+function fmtMoney(cents: number | null | undefined, currency: string | null | undefined): string {
+  if (cents == null) return '';
+  try {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: (currency || 'usd').toUpperCase() }).format(cents / 100);
+  } catch {
+    return `$${(cents / 100).toFixed(2)}`;
+  }
+}
+
 // The booking-engine setup steps for the DJ's type — mirrors the in-app
 // SetupChecklist. Shown to a brand-new subscriber (all still to do).
 function setupSteps(djType: string | null): string[] {
@@ -68,7 +78,15 @@ function resend(): Resend | null {
 // ── You're subscribed ─────────────────────────────────────────────────────
 export async function sendSubscribedEmail(
   to: string,
-  opts: { tier: number; interval?: string | null; renewIso?: string | null; djType?: string | null },
+  opts: {
+    tier: number;
+    interval?: string | null;
+    renewIso?: string | null;
+    djType?: string | null;
+    paidCents?: number | null;
+    nextCents?: number | null;
+    currency?: string | null;
+  },
 ): Promise<void> {
   const r = resend();
   if (!r) return;
@@ -76,13 +94,16 @@ export async function sendSubscribedEmail(
   const intervalLabel = opts.interval === 'yearly' ? 'billed yearly' : opts.interval === 'monthly' ? 'billed monthly' : '';
   const renew = fmtDate(opts.renewIso);
   const steps = setupSteps(opts.djType ?? null);
+  const paid = fmtMoney(opts.paidCents, opts.currency);
+  const next = fmtMoney(opts.nextCents, opts.currency);
 
   const content = `<h2 style="font-family:'Bebas Neue',sans-serif;font-size:2rem;color:#1a1a2e;margin:0 0 12px;">You're subscribed 🎉</h2>
 <p style="color:#666;line-height:1.6;margin:0 0 16px;">Thanks for subscribing to Global DJ Connect. Here are your plan details, and the last few steps to switch your booking engine on.</p>
 <table cellpadding="0" cellspacing="0" border="0" style="width:100%;background:#f3fbf8;border:1px solid #cdeee4;border-radius:8px;margin:0 0 22px;">
 <tr><td style="padding:14px 16px;">
 <div style="font-size:14px;color:#111;"><span style="color:#777;">Plan</span> &nbsp;<strong>${plan}${intervalLabel ? ` <span style="color:#777;font-weight:500;">(${intervalLabel})</span>` : ''}</strong></div>
-${renew ? `<div style="font-size:14px;color:#111;margin-top:6px;"><span style="color:#777;">Renews</span> &nbsp;<strong>${renew}</strong></div>` : ''}
+${paid ? `<div style="font-size:14px;color:#111;margin-top:6px;"><span style="color:#777;">Paid today</span> &nbsp;<strong>${paid}</strong></div>` : ''}
+${(next || renew) ? `<div style="font-size:14px;color:#111;margin-top:6px;"><span style="color:#777;">Next payment</span> &nbsp;<strong>${next ? next : ''}${next && renew ? ' · ' : ''}${renew ? renew : ''}</strong></div>` : ''}
 </td></tr></table>
 <p style="color:#999;margin:0 0 4px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;">Finish your booking setup</p>
 ${checklistHtml(steps)}
