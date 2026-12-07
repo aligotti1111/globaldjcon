@@ -413,6 +413,14 @@ export default function ClubBookingForm({
     : saleBlocked ? 'Sales are excluded from bookings for this date.'
     : codesBlocked ? 'Promo codes are excluded from bookings for this date.'
     : '';
+  // A date-level note that shows whenever the picked date is excluded — even
+  // before any sale is running or code is entered — so the booker knows up
+  // front that discounts won't apply to this date.
+  const dateExclusionNote = (saleExcludedToday && codesExcludedToday)
+    ? 'Promo codes and sales don’t apply to bookings on this date.'
+    : codesExcludedToday ? 'Promo codes don’t apply to bookings on this date.'
+    : saleExcludedToday ? 'Sales don’t apply to bookings on this date.'
+    : '';
   const clubDiscount: DiscountResult = useMemo(() => {
     if (displayTotal == null) return { amount: 0, kind: null, label: '' };
     return computeDiscount(displayTotal, bookingSettings, appliedCode, dateKey);
@@ -1302,8 +1310,15 @@ export default function ClubBookingForm({
                       || rateInfo.rate
                   }
                 />
-                {!isOffers && displayTotal != null && (clubDiscount.amount > 0 || saleOn || hasActiveCode) && (
+                {!isOffers && displayTotal != null && (clubDiscount.amount > 0 || saleOn || hasActiveCode || !!dateExclusionNote) && (
                   <div style={{ marginTop: 10, textAlign: 'center' }}>
+                    {/* Up-front date note: tells the booker when codes/sales are
+                        turned off for the picked date, before they try one. */}
+                    {dateExclusionNote && (
+                      <div style={{ color: 'var(--muted,#8a8aa0)', fontSize: '.82rem', marginBottom: 6 }}>
+                        {dateExclusionNote}
+                      </div>
+                    )}
                     {/* Discount summary — shown once, on top */}
                     {clubDiscount.amount > 0 && (
                       <div style={{ color: 'var(--neon,#00e0a4)', fontSize: '.9rem', fontWeight: 700, marginBottom: 6 }}>
@@ -1325,7 +1340,7 @@ export default function ClubBookingForm({
                         {exclusionMsg}
                       </div>
                     )}
-                    {hasActiveCode && !codesExcludedToday && (
+                    {hasActiveCode && (
                       <div style={{ marginTop: 10, display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap' }}>
                         <input
                           type="text"
