@@ -589,6 +589,14 @@ export default function MobileBookingForm({
     : saleBlocked ? 'Sales are excluded from bookings for this date.'
     : codesBlocked ? 'Promo codes are excluded from bookings for this date.'
     : '';
+  // A date-level note that shows whenever the picked date is excluded — even
+  // before any sale is running or code is entered — so the booker knows up
+  // front that discounts won't apply to this date.
+  const dateExclusionNote = (saleExcludedToday && codesExcludedToday)
+    ? 'Promo codes and sales don’t apply to bookings on this date.'
+    : codesExcludedToday ? 'Promo codes don’t apply to bookings on this date.'
+    : saleExcludedToday ? 'Sales don’t apply to bookings on this date.'
+    : '';
   // Selected add-ons fold into the subtotal (like the cocktail/ceremony add-ons
   // already do) — so the discount, tax and deposit all compute on the inclusive
   // amount. A quote (price null) can't be priced, so add-ons don't affect it.
@@ -2075,11 +2083,8 @@ export default function MobileBookingForm({
                       </div>
                     );
                   })}
-                  {addonDiscount.amount > 0 && (
-                    <div style={{ textAlign: 'center', padding: '6px 0 2px', fontSize: '.78rem', fontWeight: 600, color: 'var(--neon,#00e0a4)' }}>
-                      {addonDiscount.label} · You save {money2(addonDiscount.amount)}
-                    </div>
-                  )}
+                  {/* No "You save" summary here — the total saving isn't shown
+                      until the package price exists (it comes from the DJ's quote). */}
                   <div style={{ fontSize: '.72rem', color: 'var(--muted,#8a8aa0)', marginTop: 6, lineHeight: 1.5 }}>
                     The DJ will add the package price when they send your quote.
                   </div>
@@ -2187,7 +2192,15 @@ export default function MobileBookingForm({
               </div>
             )}
 
-            {!priceResult.isQuote && priceResult.price != null && hasActiveCode && !codesExcludedToday && (
+            {/* Up-front date note: tells the booker when codes/sales are turned
+                off for the picked date, before they try one. */}
+            {!priceResult.isQuote && priceResult.price != null && dateExclusionNote && (
+              <div className={styles.overtimeNote} style={{ color: 'var(--muted,#8a8aa0)' }}>
+                {dateExclusionNote}
+              </div>
+            )}
+
+            {!priceResult.isQuote && priceResult.price != null && hasActiveCode && (
               <div style={{ marginTop: 10, display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap' }}>
                 <input
                   type="text"
