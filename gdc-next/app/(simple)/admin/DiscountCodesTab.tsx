@@ -235,11 +235,11 @@ export default function DiscountCodesTab({ initialCodes }: { initialCodes: Disco
               const h: React.CSSProperties = { fontFamily: "'Space Mono', monospace", fontSize: '.58rem', letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--muted)' };
               return (
                 <>
-                  <div style={{ ...h, flex: 1.2, minWidth: 120 }}>Code</div>
-                  <div style={{ ...h, flex: 1, minWidth: 90 }}>Discount</div>
-                  <div style={{ ...h, flex: 1, minWidth: 110 }}>Applies</div>
+                  <div style={{ ...h, flex: 1.2, minWidth: 130 }}>Code</div>
+                  <div style={{ ...h, flex: 1, minWidth: 100 }}>Discount</div>
+                  <div style={{ ...h, flex: 1, minWidth: 100 }}>Applies</div>
                   <div style={{ ...h, flex: 1, minWidth: 100 }}>Expires</div>
-                  <div style={{ ...h, flex: '0 0 120px', textAlign: 'right' }}>Actions</div>
+                  <div style={{ ...h, flex: '0 0 250px', textAlign: 'right' }}>Actions</div>
                 </>
               );
             })()}
@@ -272,7 +272,7 @@ export default function DiscountCodesTab({ initialCodes }: { initialCodes: Disco
               <div className={styles.arDetail} style={{ color: c.expires_at ? 'var(--white)' : '#6b6b88' }}>
                 {c.expires_at ? new Date(c.expires_at).toLocaleDateString() : 'Never'}
               </div>
-              <div style={{ display: 'flex', gap: '.4rem', flexWrap: 'wrap', flex: '0 0 auto', justifyContent: 'flex-end' }}>
+              <div style={{ display: 'flex', gap: '.4rem', flexWrap: 'nowrap', flex: '0 0 250px', justifyContent: 'flex-end' }}>
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); startEdit(c); }}
