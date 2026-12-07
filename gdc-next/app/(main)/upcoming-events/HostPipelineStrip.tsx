@@ -7,6 +7,7 @@
 // deposit/balance, open the planner) drop a small action menu.
 
 import { useState, useEffect, useRef, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { stageLabel } from '../upcoming-bookings/pipeline/types';
 import type { HostStep } from '@/lib/hostPipeline';
 
@@ -187,7 +188,7 @@ export default function HostPipelineStrip({
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>{inner}</div>
             )}
-            {open && clickable && st.href && menuPos && (
+            {open && clickable && st.href && menuPos && typeof document !== 'undefined' && createPortal(
               <>
                 <div onClick={(e) => { e.stopPropagation(); setOpenKey(null); setMenuPos(null); }} style={{ position: 'fixed', inset: 0, zIndex: 10000 }} />
                 <div style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, transform: 'translateX(-50%)', zIndex: 10001, background: '#14141f', border: '1px solid rgba(255,255,255,.16)', borderRadius: 10, boxShadow: '0 10px 30px rgba(0,0,0,.55)', padding: 6, minWidth: 150 }}>
@@ -216,7 +217,8 @@ export default function HostPipelineStrip({
                     </a>
                   ))}
                 </div>
-              </>
+              </>,
+              document.body
             )}
           </div>
         );
