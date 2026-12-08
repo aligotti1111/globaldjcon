@@ -58,6 +58,12 @@ export default function HostPipelineStrip({
   // the moment the download resolves.
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  // The open menu is rendered through a portal to <body>, so it is NOT a DOM
+  // descendant of wrapRef. The click-away handler below must know about it or
+  // it would treat a click on a menu item as "outside" and close the menu on
+  // mousedown — before the item's click ever fires (which made every option
+  // dead). This ref points at the portaled menu so those clicks count as inside.
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   // Pull the receipt as a blob (so we can show the spinner while it builds),
   // then trigger the file download. Falls back to opening the link on any error.
@@ -84,7 +90,10 @@ export default function HostPipelineStrip({
   useEffect(() => {
     if (!openKey) return;
     function onDown(e: MouseEvent | TouchEvent) {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpenKey(null);
+      const t = e.target as Node;
+      const insideStrip = !!wrapRef.current && wrapRef.current.contains(t);
+      const insideMenu = !!menuRef.current && menuRef.current.contains(t);
+      if (!insideStrip && !insideMenu) { setOpenKey(null); setMenuPos(null); }
     }
     function onKey(e: KeyboardEvent) { if (e.key === 'Escape') setOpenKey(null); }
     // The menu is position:fixed, captured from the trigger's rect on open, so it
@@ -198,7 +207,7 @@ export default function HostPipelineStrip({
             {open && clickable && st.href && menuPos && typeof document !== 'undefined' && createPortal(
               <>
                 <div onClick={(e) => { e.stopPropagation(); setOpenKey(null); setMenuPos(null); }} style={{ position: 'fixed', inset: 0, zIndex: 10000 }} />
-                <div style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, transform: 'translateX(-50%)', zIndex: 10001, background: '#14141f', border: '1px solid rgba(255,255,255,.16)', borderRadius: 10, boxShadow: '0 10px 30px rgba(0,0,0,.55)', padding: 6, minWidth: 150 }}>
+                <div ref={menuRef} style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, transform: 'translateX(-50%)', zIndex: 10001, background: '#14141f', border: '1px solid rgba(255,255,255,.16)', borderRadius: 10, boxShadow: '0 10px 30px rgba(0,0,0,.55)', padding: 6, minWidth: 150 }}>
                   {[
                     { href: st.href, label: st.hrefLabel },
                     ...(st.href2 ? [{ href: st.href2, label: st.hrefLabel2 }] : []),
