@@ -156,7 +156,17 @@ export default function ProfileView({ data, effectiveSlug, isLoggedIn, isOwnProf
   // Staff DO see the availability tab now — just read-only (see below).
   const showClubAvailabilityTab = isClubDJ && bookingEnabled;
   const showMobileBookingTab = isMobileDJBooking && bookingEnabled;
-  const showBookingTab = showClubAvailabilityTab || showMobileBookingTab;
+  // OWNER-ONLY setup nudge: a subscribed DJ viewing their OWN profile who hasn't
+  // done the bare-minimum setup (mobile → at least one package; club → an
+  // equipment option) sees the Booking tab anyway, but with a link into Booking
+  // Settings instead of a calendar. Hosts and visitors still see NOTHING until
+  // booking is actually live (bookingEnabled), so nothing half-built is public.
+  const showBookingSetupPrompt = isOwnProfile && hasBookingAccess && !bookingEnabled;
+  const bookingSetupHref = isClubDJ
+    ? '/booking-settings?section=rates'
+    : '/booking-settings?section=packages';
+  const bookingSetupWhat = isClubDJ ? 'an equipment option and your rates' : 'at least one package';
+  const showBookingTab = showClubAvailabilityTab || showMobileBookingTab || showBookingSetupPrompt;
 
   // If the URL has ?date=YYYY-MM-DD (visitor came from the embed
   // calendar) AND we have a booking tab, force-default to it so the
@@ -1340,6 +1350,30 @@ export default function ProfileView({ data, effectiveSlug, isLoggedIn, isOwnProf
                 myBookedEvents={myBookedEvents}
                 onBookingSubmitted={() => setClubPendingRefreshKey((k) => k + 1)}
               />
+            </div>
+          )}
+          {/* Owner-only: subscribed but booking isn't live yet (no package /
+              no equipment). Instead of a calendar, point them at the exact
+              Booking Settings section they need to finish. Only the owner sees
+              this — the public never sees a half-built booking tab. */}
+          {showBookingSetupPrompt && (
+            <div id="booking-pane-anchor" className={paneClass('booking')} data-booking-anchor>
+              <div style={{ maxWidth: 560, margin: '0 auto', textAlign: 'center', padding: '40px 22px', border: '1px solid var(--line,rgba(255,255,255,.12))', borderRadius: 14, background: 'rgba(255,255,255,.02)' }}>
+                <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--white,#f0f0f8)', marginBottom: 10 }}>
+                  Your booking calendar isn&apos;t live yet
+                </div>
+                <p style={{ color: 'var(--muted,#9a9aa4)', fontSize: '.95rem', lineHeight: 1.55, margin: '0 0 22px' }}>
+                  Add {bookingSetupWhat} in Booking Settings to activate your
+                  booking engine. Once that&apos;s set, your calendar shows here
+                  and hosts can request a booking.
+                </p>
+                <Link
+                  href={bookingSetupHref}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'var(--neon,#00e0a4)', color: '#06231b', fontWeight: 800, fontSize: '.9rem', letterSpacing: '.02em', padding: '12px 22px', borderRadius: 999, textDecoration: 'none' }}
+                >
+                  Finish booking setup →
+                </Link>
+              </div>
             </div>
           )}
 
