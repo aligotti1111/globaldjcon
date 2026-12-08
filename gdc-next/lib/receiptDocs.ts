@@ -726,7 +726,15 @@ export async function buildBookingDocAttachment(
     // Event type + event date, used both on the PDF and in the download filename
     // so a saved file reads e.g. "Receipt_Birthday-Party_2026-11-26_GDC-1234-5.pdf".
     const eventTitleText = ovStr(ov?.eventType, isClub ? clubEventTitle : eventLabel(b.event_type));
-    const eventDateSlug = (b.event_date || '').slice(0, 10); // YYYY-MM-DD
+    // Filename date reads with the month spelled out, e.g. "Nov-26-2026" (not
+    // "2026-11-26"). Built from the date-only string at a fixed noon so it never
+    // shifts a day across timezones.
+    const eventDateSlug = (() => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(b.event_date || '');
+      if (!m) return '';
+      const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12);
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).replace(/[^a-zA-Z0-9]+/g, '-');
+    })();
     const slug = (s: string | null | undefined) => String(s || '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
     // Filename subject: club/bar receipts read by VENUE NAME (the venue is what
     // identifies that gig); mobile receipts read by EVENT TYPE. Falls back to the
