@@ -126,7 +126,12 @@ export default async function UpcomingEventsPage() {
     .select('id, event_date, start_time, end_time, venue_name, venue_address, venue_lat, venue_lon, venue_type, event_type, booking_type, is_manual, dj_id, flyer_url, link_url, link_label, notes, status, created_at, offer_amount, currency, room_details, guest_count, phone, package_title, cocktail_needed, cocktail_start_time, cocktail_same_room, ceremony_needed, ceremony_start_time, ceremony_same_room, contract_status, deposit_pct, deposit_amount, planner_status, total_with_tax, tax_pct, tax_amount, counter_rate, quoted_rate, discount_amount, discount_code, discount_label, package_details, addons, cocktail_price, ceremony_price, cancel_status, cancel_response_note, status_overrides')
     .eq('requester_id', user.id)
     .gte('event_date', today)
-    .or('status.eq.approved,status.eq.cancelled,is_manual.eq.true')
+    // Approved bookings + manual events, PLUS bookings that were approved and
+    // then MUTUALLY cancelled (cancel_status='accepted' — that flow only runs on
+    // an already-approved booking). A plain cancelled REQUEST — a pending request
+    // the host cancelled before it was ever approved — has no cancel_status and
+    // is deliberately left out so it doesn't linger on Upcoming Events.
+    .or('status.eq.approved,is_manual.eq.true,and(status.eq.cancelled,cancel_status.eq.accepted)')
     .order('event_date', { ascending: true })
     .order('start_time', { ascending: true })
     .limit(200);
