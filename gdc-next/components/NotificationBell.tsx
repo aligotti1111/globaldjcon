@@ -305,6 +305,16 @@ export default function NotificationBell({
                 type="button"
                 onClick={() => {
                   setOpen(false);
+                  // A declined or cancelled booking isn't on the events dashboard
+                  // (it never became a confirmed event) — it lives on the Booking
+                  // Requests page under the Declined tab. Send those rows there,
+                  // deep-linked to the exact request (?open= selects the tab,
+                  // expands it, and scrolls to it). Accepted/other rows fall
+                  // through to the dashboard logic below.
+                  if (it.slot === 'denied' || it.slot === 'cancelled') {
+                    router.push(`/booking-requests?open=${encodeURIComponent(it.bookingId)}`);
+                    return;
+                  }
                   // Where the row goes: the API-supplied href, or a client-side
                   // fallback for an unsigned-contract row (straight to the DocuSeal
                   // signing page) so it never dead-ends on the booking card.
