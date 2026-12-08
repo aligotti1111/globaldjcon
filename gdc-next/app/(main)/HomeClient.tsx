@@ -718,24 +718,9 @@ function DjCard({ dj, index }: { dj: HomeDj; index: number }) {
         </>
       )}
       <div className="card-glow" />
-      <div className="card-top" style={{ position: 'relative', zIndex: 1 }}>
-        <div className="avatar" style={{ background: avatarGradient(dj.dj_type) }}>
-          {dj.avatar_url ? (
-            // next/image auto-resizes the source PNG/JPG down to ~88px and
-            // serves WebP to browsers that support it. The source file at
-            // Supabase is often 400x400 PNG; this drops the actual download
-            // from ~200KB to ~5-10KB per avatar.
-            <Image
-              src={dj.avatar_url}
-              alt={dj.name || 'DJ avatar'}
-              width={88}
-              height={88}
-              style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%', display: 'block' }}
-            />
-          ) : (
-            initials(dj.name)
-          )}
-        </div>
+      {/* Avatar circle removed from the directory results — the type badge now
+          sits alone, right-aligned, in the card-top row. */}
+      <div className="card-top" style={{ position: 'relative', zIndex: 1, justifyContent: 'flex-end' }}>
         {dj.dj_type && (
           <div className="type-badge">
             {dj.dj_type === 'club' ? '🎧 Club/Bar' : '🎵 Mobile'}
