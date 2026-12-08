@@ -41,7 +41,15 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     const bb = b as { event_type?: string | null; event_date?: string | null } | null;
     const label = (bb?.event_type && MOB_EVENT_TYPE_LABELS[bb.event_type]) || bb?.event_type || '';
     const slug = (s: string) => String(s || '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
-    const title = ['Planner', slug(label), (bb?.event_date || '').slice(0, 10)].filter(Boolean).join('_');
+    // Date with the month spelled out, e.g. "Nov-26-2026" (noon-anchored so it
+    // never shifts a day across timezones).
+    const dateSlug = (() => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(bb?.event_date || '');
+      if (!m) return '';
+      const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12);
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).replace(/[^a-zA-Z0-9]+/g, '-');
+    })();
+    const title = ['Planner', slug(label), dateSlug].filter(Boolean).join('_');
     return { title: title || fallback.title, robots: { index: false, follow: false } };
   } catch {
     return fallback;
