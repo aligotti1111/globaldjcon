@@ -192,6 +192,9 @@ export async function GET(req: Request) {
     const actorHi = waitingOnDj ? djName : hostName;
     const actorVerb = waitingOnDj ? 'respond to' : 'approve or decline';
     const actorWhat = waitingOnDj ? `the booking request from ${esc(hostName)}` : `${esc(djName)}'s offer`;
+    // Noun for the heading — "booking request" when the DJ still owes a response,
+    // "offer" when the booker does.
+    const actorNoun = waitingOnDj ? 'booking request' : 'offer';
     const otherEmail = waitingOnDj ? hostEmail : djEmail;
     const otherHi = waitingOnDj ? hostName : djName;
     const otherWho = waitingOnDj ? esc(djName) : esc(hostName);
@@ -201,7 +204,7 @@ export async function GET(req: Request) {
         await resend.emails.send({
           from: FROM, to: actorEmail,
           subject: `Expiring in under 24 hours — ${when}`,
-          html: shell(`<h1 style="margin:0 0 12px;font-size:22px;color:#111;">Hi ${esc(actorHi)}, this expires soon</h1>
+          html: shell(`<h1 style="margin:0 0 12px;font-size:22px;color:#111;">Hi ${esc(actorHi)}, this ${actorNoun} expires soon</h1>
 <p style="margin:0 0 8px;color:#444;font-size:15px;line-height:1.6;">Heads up — ${actorWhat} for <strong>${when}</strong> will expire in <strong>less than 24 hours</strong>.</p>
 <p style="margin:0;color:#444;font-size:15px;line-height:1.6;">Please ${actorVerb} it before then, or it will be automatically declined.</p>${cta}`),
         });
