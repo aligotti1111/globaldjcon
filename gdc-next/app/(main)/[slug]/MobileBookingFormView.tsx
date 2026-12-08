@@ -1470,13 +1470,14 @@ export default function MobileBookingForm({
               >
                 <input
                   id="mpf-birthday-age"
-                  type="number"
-                  onWheel={(e) => e.currentTarget.blur()}
-                  min={0}
+                  // text + numeric inputMode: a numeric keypad on mobile but no
+                  // up/down spinner arrows (type="number" renders those).
+                  type="text"
                   inputMode="numeric"
+                  pattern="[0-9]*"
                   placeholder=""
                   value={birthdayAge}
-                  onChange={(e) => setBirthdayAge(e.target.value)}
+                  onChange={(e) => setBirthdayAge(e.target.value.replace(/[^0-9]/g, ''))}
                   className={styles.input}
                   style={{ width: '90px', flexShrink: 0 }}
                 />
