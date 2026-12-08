@@ -210,8 +210,8 @@ export async function GET(req: Request) {
         await resend.emails.send({
           from: FROM, to: otherEmail,
           subject: `Awaiting a response — ${when}`,
-          html: shell(`<h1 style="margin:0 0 12px;font-size:22px;color:#111;">Hi ${esc(otherHi)}, still waiting to hear back</h1>
-<p style="margin:0;color:#444;font-size:15px;line-height:1.6;">Your booking for <strong>${when}</strong> is waiting on ${otherWho} and will expire in <strong>less than 24 hours</strong> if it isn't answered. We'll email you the moment there's an update.</p>`),
+          html: shell(`<h1 style="margin:0 0 12px;font-size:22px;color:#111;">Hi ${esc(otherHi)}, we are still waiting to hear back from ${otherWho}</h1>
+<p style="margin:0;color:#444;font-size:15px;line-height:1.6;">Your booking for <strong>${when}</strong> is waiting on a response and will expire in <strong>less than 24 hours</strong> if it isn't answered. We'll email you the moment there's an update.</p>`),
         });
       }
     } catch { /* best-effort — the reminder is already claimed */ }
