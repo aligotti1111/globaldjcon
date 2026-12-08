@@ -98,10 +98,10 @@ function money(amount: number, currency: string | null): string {
 
 // The report math only needs FinanceBookingInput; the email adds the client's
 // name, so carry it as a local extension.
-type BookingRow = FinanceBookingInput & { requester_name: string | null };
+type BookingRow = FinanceBookingInput & { requester_name: string | null; balance_digest_sent_at: string | null };
 
 const BOOKING_COLS =
-  'id, event_date, start_time, end_time, status, accepted_at, event_type, venue_name, booking_type, tax_amount, total_with_tax, counter_rate, quoted_rate, offer_amount, currency, overtime_amount, overtime_tax, overtime_paid_at, deposit_amount, deposit_pct, deposit_completed_at, balance_completed_at, status_overrides, is_manual, requester_name';
+  'id, event_date, start_time, end_time, status, accepted_at, event_type, venue_name, booking_type, tax_amount, total_with_tax, counter_rate, quoted_rate, offer_amount, currency, overtime_amount, overtime_tax, overtime_paid_at, deposit_amount, deposit_pct, deposit_completed_at, balance_completed_at, status_overrides, is_manual, requester_name, balance_digest_sent_at';
 
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
@@ -182,6 +182,11 @@ export async function GET(req: Request) {
     const owing = bookings
       .filter((b) => isAccepted(b))
       .filter((b) => !!b.event_date && (b.event_date || '').slice(0, 10) < todayISO)
+      // Each event appears in the digest only ONCE, ever. If it was already
+      // listed in a prior week's email (balance_digest_sent_at is stamped), it's
+      // never included again — even if it stays unpaid. New past-due events still
+      // surface the first week they qualify.
+      .filter((b) => !b.balance_digest_sent_at)
       .map((b) => {
         const agreed = agreedTotal(b);
         const got = received.get(b.id) || 0;
@@ -236,6 +241,14 @@ export async function GET(req: Request) {
       emails += 1;
       // Stamp the week so a second ping today can't re-send.
       await db.from('users').update({ balance_digest_week: weekKey } as unknown as never).eq('id', dj.id);
+      // Stamp EACH event that appeared, so it is never listed again in a future
+      // digest (one appearance per event, ever).
+      const sentIds = owing.map((x) => x.b.id);
+      if (sentIds.length > 0) {
+        await db.from('bookings')
+          .update({ balance_digest_sent_at: now.toISOString() } as unknown as never)
+          .in('id', sentIds);
+      }
     } catch { /* non-fatal — keep going for the other DJs */ }
   }
 
