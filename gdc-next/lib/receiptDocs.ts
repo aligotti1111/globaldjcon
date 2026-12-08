@@ -723,6 +723,18 @@ export async function buildBookingDocAttachment(
     const docNumber = hex.length < 5 ? `GDC-${hex}` : `GDC-${hex.slice(0, 4)}-${hex.slice(4, 5)}`;
     const dateText = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
+    // Event type + event date, used both on the PDF and in the download filename
+    // so a saved file reads e.g. "Receipt_Birthday-Party_2026-11-26_GDC-1234-5.pdf".
+    const eventTitleText = ovStr(ov?.eventType, isClub ? clubEventTitle : eventLabel(b.event_type));
+    const eventDateSlug = (b.event_date || '').slice(0, 10); // YYYY-MM-DD
+    const slug = (s: string | null | undefined) => String(s || '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    // Filename subject: club/bar receipts read by VENUE NAME (the venue is what
+    // identifies that gig); mobile receipts read by EVENT TYPE. Falls back to the
+    // other when its primary is blank.
+    const fileSubject = isClub
+      ? (ovStr(ov?.venue, b.venue_name) || eventTitleText)
+      : eventTitleText;
+
     const pdfBytes = await buildDocumentPdf({
       kind: args.docKind,
       title: STAGE_META.title,
@@ -746,7 +758,7 @@ export async function buildBookingDocAttachment(
         email: ovStr(ov?.clientEmail, args.clientEmail || b.host_email),
       },
       event: {
-        title: ovStr(ov?.eventType, isClub ? clubEventTitle : eventLabel(b.event_type)),
+        title: eventTitleText,
         dateText: ovStr(ov?.eventDate, friendlyDate(b.event_date)),
         timeText: ovStr(ov?.eventTime, weddingTimeText || setTime || null),
         venue: ovStr(ov?.venue, b.venue_name),
@@ -770,7 +782,12 @@ export async function buildBookingDocAttachment(
         : `Please include ${docNumber} in the payment note.`,
     });
 
-    const filename = `${isReceipt ? 'Receipt' : 'Invoice'}-${docNumber}.pdf`;
+    const filename = [
+      isReceipt ? 'Receipt' : 'Invoice',
+      slug(fileSubject),
+      eventDateSlug,
+      docNumber,
+    ].filter(Boolean).join('_') + '.pdf';
     const content = Buffer.from(pdfBytes).toString('base64');
     return { filename, content };
   } catch {
