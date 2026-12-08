@@ -13,6 +13,7 @@ import { notFound } from 'next/navigation';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { visibleFields, type PlannerField, type PlannerResponses } from '@/lib/planner';
+import { MOB_EVENT_TYPE_LABELS } from '@/app/(main)/[slug]/mobileBookingForm';
 import PlannerSheetView, { type SheetBooking } from '@/app/sheet/[bookingId]/PlannerSheetView';
 
 // Same legacy time fields the other planner surfaces filter out.
@@ -21,10 +22,31 @@ const LEGACY_TIME_FIELD_IDS = new Set(['music_start', 'music_end', 'w_cocktail_s
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export const metadata = {
-  title: 'Planner & Playlist — Global DJ Connect',
-  robots: { index: false, follow: false },
-};
+// The browser uses the document <title> as the suggested filename when this page
+// is printed/saved as a PDF (the "Download PDF" button opens it with ?download=1).
+// Build it from the event type + date so a saved file reads
+// "Planner_Birthday-Party_2026-11-26" instead of a generic site title.
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const fallback = { title: 'Planner & Playlist — Global DJ Connect', robots: { index: false, follow: false } };
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return fallback;
+  try {
+    // Cast to the untyped client — the generated Supabase types trip the query
+    // builder here (same pattern the page body uses below).
+    const db = createAdminClient() as unknown as SupabaseClient;
+    const { data: p } = await db.from('booking_planners').select('booking_id').eq('id', id).maybeSingle();
+    const bookingId = (p as { booking_id?: string } | null)?.booking_id;
+    if (!bookingId) return fallback;
+    const { data: b } = await db.from('bookings').select('event_type, event_date').eq('id', bookingId).maybeSingle();
+    const bb = b as { event_type?: string | null; event_date?: string | null } | null;
+    const label = (bb?.event_type && MOB_EVENT_TYPE_LABELS[bb.event_type]) || bb?.event_type || '';
+    const slug = (s: string) => String(s || '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    const title = ['Planner', slug(label), (bb?.event_date || '').slice(0, 10)].filter(Boolean).join('_');
+    return { title: title || fallback.title, robots: { index: false, follow: false } };
+  } catch {
+    return fallback;
+  }
+}
 
 export default async function PlannerPrintPage({
   params,
