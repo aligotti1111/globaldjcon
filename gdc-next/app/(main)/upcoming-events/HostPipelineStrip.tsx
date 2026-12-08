@@ -206,10 +206,14 @@ export default function HostPipelineStrip({
                     <a key={i} href={a.href} target="_blank" rel="noopener noreferrer"
                       onClick={(e) => {
                         e.stopPropagation();
-                        // A receipt download goes through fetch() so the icon
-                        // shows a spinner while the PDF builds; other links (pay,
-                        // open planner) navigate normally.
-                        if (a.label?.startsWith('Download') && a.href) {
+                        // Only an API PDF endpoint (the receipt route) goes through
+                        // fetch() so the icon shows a spinner while the PDF builds.
+                        // The planner "Download PDF" points at an HTML print PAGE
+                        // (/planner/<id>/print?download=1) that renders and triggers
+                        // its own PDF on open — it must be NAVIGATED to, not fetched
+                        // (fetching it saved the raw HTML as a broken file). Every
+                        // other link (pay, open planner) navigates normally too.
+                        if (a.label?.startsWith('Download') && a.href && a.href.startsWith('/api/')) {
                           e.preventDefault();
                           void downloadVia(a.href, st.key);
                         }
