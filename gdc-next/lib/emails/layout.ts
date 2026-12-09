@@ -361,11 +361,12 @@ export function billBreakdownBox(
     );
   }
   if (taxAmt > 0) rows.push(row(`Sales tax${taxPct > 0 ? ` (${taxPct}%)` : ''}`, money(taxAmt)));
+  // Discount as a PLAIN line item (not a green "saving · −$X" banner). The
+  // promo-style wording and deal-green color made Gmail file these notes under
+  // Promotions, so this reads as a neutral transactional line in the normal
+  // body color. Placed before the total so the math still reads top-to-bottom.
+  if (discAmt > 0) rows.push(row('Discount applied', `−${money(discAmt)}`, { muted: true }));
   rows.push(row(taxAmt > 0 ? 'Total Cost (with tax)' : 'Total Cost', money(total), { bold: true, top: true }));
-  // Sale / promo-code saving — centered, directly under the Total Cost.
-  if (discAmt > 0) rows.push(
-    `<tr><td colspan="2" style="padding:8px 0 2px;text-align:center;color:#0a7d5a;font-size:13px;font-weight:700;">Total saving · −${money(discAmt)}</td></tr>`,
-  );
   // Payment schedule lives in its own table under a "Payment Schedule" heading
   // (matching the manual-booking email) rather than as more rows under Total.
   const scheduleRows: string[] = [];
