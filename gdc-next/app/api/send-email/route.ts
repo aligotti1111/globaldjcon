@@ -509,12 +509,24 @@ export async function POST(req: Request) {
       })),
     };
 
-    // SMS to the DJ. Short, no HTML, links to the booking-requests page.
+    // SMS to the DJ. Short, no HTML, links to the booking-requests page. The
+    // booker's NAME is left out (irrelevant in the text). The headline keys on
+    // DJ type: a mobile DJ's request is identified by its DATE + event type
+    // ("New booking request for Thursday, December 17, 2026 · Sweet 16"); a
+    // club/bar DJ's by the VENUE ("New booking request for The Grand Ballroom").
+    // Mobile bookings carry an event_type; club/bar bookings don't.
     if (body.djUserId) {
+      const isMobileReq = !!eventType;
+      const headline = isMobileReq
+        ? `New booking request for ${dateStr}${eventType ? ` · ${eventTypeLabel(eventType)}` : ''}.`
+        : `New booking request${venueName ? ` for ${venueName.trim()}` : ''}.`;
       const smsLines = [
-        `New booking request from ${requesterName || 'a booker'}.`,
-        `${dateStr}${timeStr !== '—' ? ` · ${timeStr}` : ''}`,
-        venueName ? `Venue: ${venueName}` : null,
+        headline,
+        // Mobile already names the date in the headline → show just the time.
+        // Club/bar shows the full date · time under the venue headline.
+        isMobileReq
+          ? (timeStr !== '—' ? timeStr : null)
+          : `${dateStr}${timeStr !== '—' ? ` · ${timeStr}` : ''}`,
         `View: ${SITE_URL}/booking-requests`,
       ].filter(Boolean).join('\n');
       smsPlan = {
