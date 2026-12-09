@@ -5,7 +5,7 @@
 // middle (Date+cocktail+venue+room+guests) and pricing block (package +
 // price + counter view). All shared chrome lives in BookingCardShell.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import styles from './bookingRequests.module.css';
 import {
   MOB_EVENT_LABELS,
@@ -578,7 +578,24 @@ export default function MobileBookingCard(props: Props) {
         // otherwise the discount is subtracted twice.
         const discountAmt = (bt.discount_amount != null && Number(bt.discount_amount) > 0) ? Number(bt.discount_amount) : 0;
         const basePackageShown = r2(basePackage + discountAmt);
-        const row = (l: string, v: string, strong = false, accent = false) => (
+        // When a promo/discount applied, show each line's full (pre-discount)
+        // price struck through, then the discounted price beside it. The discount
+        // scaled the subtotal down by subtotal / (subtotal + discount), so the
+        // same ratio applies to every line and the discounted lines sum to the
+        // net subtotal. The struck prices above (basePackageShown, add-on prices)
+        // are already the full, pre-discount amounts.
+        const grossSub = subtotal + discountAmt;
+        const netRatio = discountAmt > 0 && grossSub > 0 ? subtotal / grossSub : 1;
+        const priceCell = (full: number): ReactNode =>
+          discountAmt > 0
+            ? (
+              <>
+                <span style={{ textDecoration: 'line-through', color: 'var(--muted)', marginRight: 8, fontWeight: 400 }}>{money2(full)}</span>
+                {money2(r2(full * netRatio))}
+              </>
+            )
+            : money2(full);
+        const row = (l: string, v: ReactNode, strong = false, accent = false) => (
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '4px 0', fontSize: 14, fontWeight: strong ? 700 : 400 }}>
             <span style={{ color: strong ? 'var(--white)' : 'var(--muted)' }}>{l}</span>
             <span style={{ color: accent ? 'var(--neon)' : 'var(--white)' }}>{v}</span>
@@ -589,15 +606,15 @@ export default function MobileBookingCard(props: Props) {
           <div style={{ marginTop: '.75rem', padding: '1rem', background: 'rgba(0,0,0,0.28)', border: '1px solid var(--border)', borderRadius: 8 }}>
             <div className={styles.tinyLabel} style={{ marginBottom: 8, fontSize: 11, letterSpacing: '.14em', color: 'var(--muted)', fontWeight: 700 }}>Cost Breakdown</div>
             {divider}
-            {row('Package', money2(basePackageShown))}
+            {row('Package', priceCell(basePackageShown))}
             {reqAddons.map((a, i) => (
               <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '4px 0', fontSize: 14 }}>
                 <span style={{ color: 'var(--muted)' }}>{a.title || 'Add-on'}</span>
-                <span style={{ color: 'var(--white)' }}>{money2(Number(a.price) || 0)}</span>
+                <span style={{ color: 'var(--white)' }}>{priceCell(Number(a.price) || 0)}</span>
               </div>
             ))}
-            {ceremonyP > 0 && row('Ceremony', money2(ceremonyP))}
-            {cocktailP > 0 && row('Cocktail hour', money2(cocktailP))}
+            {ceremonyP > 0 && row('Ceremony', priceCell(ceremonyP))}
+            {cocktailP > 0 && row('Cocktail hour', priceCell(cocktailP))}
             {taxAmt > 0 && row(`Sales tax (${taxPct}%)`, money2(taxAmt))}
             {row('Total Event Cost (with tax)', money2(totalWithTax), true)}
             {/* Saving sits tucked right under the Total (not as an itemized
