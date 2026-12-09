@@ -2196,7 +2196,7 @@ export default function MobileBookingForm({
 
             {/* Up-front date note: tells the booker when codes/sales are turned
                 off for the picked date, before they try one. */}
-            {!priceResult.isQuote && priceResult.price != null && dateExclusionNote && (
+            {!priceResult.isQuote && priceResult.price != null && dateExclusionNote && !exclusionMsg && (
               <div className={styles.overtimeNote} style={{ color: 'var(--muted,#8a8aa0)' }}>
                 {dateExclusionNote}
               </div>
