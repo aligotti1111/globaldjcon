@@ -18,14 +18,14 @@ export function emailTemplate(content: string): string {
 <style>
   /* On phones, shrink the side padding (and outer gutter) so the content
      boxes stretch nearly full-width instead of sitting in a narrow column. */
-  @media only screen and (max-width:600px) {
+  @media only screen and (max-width:640px) {
     .gdc-outer { padding-left:8px !important; padding-right:8px !important; }
     .gdc-body { padding-left:14px !important; padding-right:14px !important; }
   }
 </style>
 <table width="100%" cellpadding="0" cellspacing="0" border="0" class="gdc-outer" style="background:#f5f5f7;padding:32px 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Oxygen,Ubuntu,sans-serif;">
 <tr><td align="center">
-<table width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+<table width="640" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
 <tr><td style="background:#000000;padding:24px 32px;" align="center">
 <div style="font-family:'Bebas Neue',Impact,Arial,sans-serif;font-size:28px;letter-spacing:.06em;color:#00f5c4;font-weight:700;">GLOBAL DJ CONNECT</div>
 </td></tr>
@@ -336,8 +336,11 @@ export function billBreakdownBox(
   const balance = total - depAmt;
   const money = (n: number) =>
     `${sym}${Number(n).toLocaleString(undefined, { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
+  // vertical-align:top keeps the amount pinned to the FIRST line of a label that
+  // wraps to two lines (so "$2,080" never floats to the vertical middle), and
+  // white-space:nowrap stops the amount itself from breaking.
   const row = (label: string, val: string, o?: { bold?: boolean; muted?: boolean; top?: boolean }) =>
-    `<tr><td style="padding:6px 0;${o?.top ? 'border-top:1px solid #e0e0e0;' : ''}color:${o?.muted ? '#888' : '#1a1a2e'};font-size:14px;${o?.bold ? 'font-weight:700;' : ''}">${label}</td><td style="padding:6px 0;${o?.top ? 'border-top:1px solid #e0e0e0;' : ''}text-align:right;color:${o?.muted ? '#888' : '#1a1a2e'};font-size:14px;${o?.bold ? 'font-weight:700;' : ''}">${val}</td></tr>`;
+    `<tr><td style="padding:6px 0;vertical-align:top;${o?.top ? 'border-top:1px solid #e0e0e0;' : ''}color:${o?.muted ? '#888' : '#1a1a2e'};font-size:14px;${o?.bold ? 'font-weight:700;' : ''}">${label}</td><td style="padding:6px 0;vertical-align:top;white-space:nowrap;${o?.top ? 'border-top:1px solid #e0e0e0;' : ''}text-align:right;color:${o?.muted ? '#888' : '#1a1a2e'};font-size:14px;${o?.bold ? 'font-weight:700;' : ''}">${val}</td></tr>`;
   const rows: string[] = [];
   if (cocktailAdd > 0 || ceremonyAdd > 0 || addonAdd > 0) {
     rows.push(row(b.packageTitle ? `Package: ${escHtml(b.packageTitle)}` : 'Package price', money(basePrice)));
@@ -349,7 +352,7 @@ export function billBreakdownBox(
   } else {
     // subtotal is already net of any discount — the saving is shown as its own
     // "Total saving" line under the Total Event Cost below, not inline here.
-    rows.push(row('Total Event Price', money(subtotal)));
+    rows.push(row('Total Price', money(subtotal)));
   }
   if (bundled.length > 0) {
     const list = bundled.length === 2 ? `${bundled[0]} and ${bundled[1]}` : bundled[0];
@@ -358,8 +361,8 @@ export function billBreakdownBox(
     );
   }
   if (taxAmt > 0) rows.push(row(`Sales tax${taxPct > 0 ? ` (${taxPct}%)` : ''}`, money(taxAmt)));
-  rows.push(row(taxAmt > 0 ? 'Total Event Cost (with tax)' : 'Total Event Cost', money(total), { bold: true, top: true }));
-  // Sale / promo-code saving — centered, directly under the Total Event Cost.
+  rows.push(row(taxAmt > 0 ? 'Total Cost (with tax)' : 'Total Cost', money(total), { bold: true, top: true }));
+  // Sale / promo-code saving — centered, directly under the Total Cost.
   if (discAmt > 0) rows.push(
     `<tr><td colspan="2" style="padding:8px 0 2px;text-align:center;color:#0a7d5a;font-size:13px;font-weight:700;">Total saving · −${money(discAmt)}</td></tr>`,
   );
