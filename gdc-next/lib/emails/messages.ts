@@ -369,6 +369,11 @@ export function buildBookingRequestConfirmationBody(opts: {
   totalWithTax: unknown;
   depositPct: unknown;
   depositAmount: unknown;
+  // The DJ's exact price breakdown, pre-rendered from the booking row via the
+  // same helper the DJ email uses. When present it IS the bill box — so the host
+  // and DJ see an identical breakdown. Falls back to building one from the
+  // fields above when absent.
+  billBoxOverride?: string;
 }): string {
   const {
     djName, requesterName, eventType, eventDetails, packageTitle, packageDetails,
@@ -379,6 +384,7 @@ export function buildBookingRequestConfirmationBody(opts: {
     offerAmount, quotedRate, confCurrency, confTotalHours, confHourlyRate,
     confDiscAmt, confOrigRate, confDiscLabel,
     cocktailPrice, ceremonyPrice, addons, taxPct, taxAmount, totalWithTax, depositPct, depositAmount,
+    billBoxOverride,
   } = opts;
   // Mobile vs club — same discriminator the DJ-side email uses.
   const isMobileBooking = !setType;
@@ -463,19 +469,24 @@ export function buildBookingRequestConfirmationBody(opts: {
            <p style="margin:0;color:#7a5a13;font-size:14px;">This request doesn't include a set rate — the DJ will <strong>respond with an offer</strong>.</p>
          </div>`
     : '';
-  // Full bill breakdown for a package-priced (auto-quoted) booking.
-  const confBill = billBreakdownBox({
-    quotedRate: confRateNum != null && !isNaN(confRateNum) ? confRateNum : null,
-    packageTitle,
-    cocktailPrice: cocktailPrice != null ? Number(cocktailPrice) : null,
-    ceremonyPrice: ceremonyPrice != null ? Number(ceremonyPrice) : null,
-    addons: parseBookingAddons(addons),
-    taxPct: taxPct != null ? Number(taxPct) : null,
-    taxAmount: taxAmount != null ? Number(taxAmount) : null,
-    totalWithTax: totalWithTax != null ? Number(totalWithTax) : null,
-    depositPct: depositPct != null ? Number(depositPct) : null,
-    depositAmount: depositAmount != null ? Number(depositAmount) : null,
-  }, currencySymbol(confCurrency), confCurrency);
+  // Full bill breakdown — identical to the DJ's. When the route supplies the
+  // pre-rendered box (built from the booking row with the same helper the DJ
+  // email uses), use it verbatim so the host and DJ see the same numbers.
+  // Otherwise fall back to building it from the fields passed in.
+  const confBill = billBoxOverride != null && billBoxOverride !== ''
+    ? billBoxOverride
+    : billBreakdownBox({
+        quotedRate: confRateNum != null && !isNaN(confRateNum) ? confRateNum : null,
+        packageTitle,
+        cocktailPrice: cocktailPrice != null ? Number(cocktailPrice) : null,
+        ceremonyPrice: ceremonyPrice != null ? Number(ceremonyPrice) : null,
+        addons: parseBookingAddons(addons),
+        taxPct: taxPct != null ? Number(taxPct) : null,
+        taxAmount: taxAmount != null ? Number(taxAmount) : null,
+        totalWithTax: totalWithTax != null ? Number(totalWithTax) : null,
+        depositPct: depositPct != null ? Number(depositPct) : null,
+        depositAmount: depositAmount != null ? Number(depositAmount) : null,
+      }, currencySymbol(confCurrency), confCurrency);
   return `
         <h2 style="font-family:'Bebas Neue',sans-serif;font-size:2rem;color:#1a1a2e;margin-bottom:8px;">Booking Request Sent</h2>
         <p style="color:#666;margin-bottom:16px;">Hi ${escHtml((requesterName || '').trim().split(' ')[0] || 'there')}, your booking request has been sent to <strong>${escHtml(djName || 'the DJ')}</strong>. They'll respond shortly — you'll get an email when they do.</p>
