@@ -321,7 +321,10 @@ const btnDanger: React.CSSProperties = {
 };
 
 export default function DiscountsSection({ promoCodes, sale, saleHistory = [], exclusions = [], currencySymbol = '$', onChange }: Props) {
-  const [draft, setDraft] = useState<PromoCode | null>(null);
+  // First-code convenience: when the DJ has no promo codes yet, open the create
+  // form expanded by default so the fields are right there to fill in. Once they
+  // have at least one code, it starts collapsed behind the "Add a code" button.
+  const [draft, setDraft] = useState<PromoCode | null>(() => (promoCodes.length === 0 ? emptyDraft() : null));
   const [editIndex, setEditIndex] = useState<number | null>(null);
   const [editBuf, setEditBuf] = useState<PromoCode | null>(null);
   const [error, setError] = useState('');
