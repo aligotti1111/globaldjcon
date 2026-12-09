@@ -33,6 +33,7 @@ interface Props {
 
 interface Redemption {
   id: string | null;
+  requester_id: string | null;
   requester_name: string | null;
   event_date: string | null;
   event_type: string | null;
@@ -392,14 +393,33 @@ export default function DiscountsSection({ promoCodes, sale, saleHistory = [], e
       if (!user) return;
       const { data } = await supabase
         .from('bookings')
-        .select('id, requester_name, event_date, event_type, created_at, discount_code, discount_label, discount_amount, original_rate, currency')
+        .select('id, requester_id, requester_name, event_date, event_type, created_at, discount_code, discount_label, discount_amount, original_rate, currency')
         .eq('dj_id', user.id)
         .not('discount_amount', 'is', null)
         .order('created_at', { ascending: false });
       if (!mounted) return;
+      const redemptions = (data as unknown as Redemption[]) || [];
+      // When a booking carries no booking-level name, fall back to the booker's
+      // account name so the row shows who actually booked instead of "Someone".
+      const missingIds = Array.from(new Set(
+        redemptions.filter((r) => !r.requester_name && r.requester_id).map((r) => r.requester_id as string),
+      ));
+      if (missingIds.length > 0) {
+        const { data: users } = await supabase.from('users').select('id, name').in('id', missingIds);
+        const nameById: Record<string, string> = {};
+        ((users as unknown as { id: string; name: string | null }[]) || []).forEach((u) => {
+          if (u.name) nameById[u.id] = u.name;
+        });
+        redemptions.forEach((r) => {
+          if (!r.requester_name && r.requester_id && nameById[r.requester_id]) {
+            r.requester_name = nameById[r.requester_id];
+          }
+        });
+      }
+      if (!mounted) return;
       const map: Record<string, Redemption[]> = {};
       const sales: Redemption[] = [];
-      ((data as unknown as Redemption[]) || []).forEach((r) => {
+      redemptions.forEach((r) => {
         const key = (r.discount_code || '').trim().toUpperCase();
         if (key) {
           (map[key] = map[key] || []).push(r);
