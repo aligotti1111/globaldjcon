@@ -1314,7 +1314,7 @@ export default function ClubBookingForm({
                   <div style={{ marginTop: 10, textAlign: 'center' }}>
                     {/* Up-front date note: tells the booker when codes/sales are
                         turned off for the picked date, before they try one. */}
-                    {dateExclusionNote && (
+                    {dateExclusionNote && !exclusionMsg && (
                       <div style={{ color: 'var(--muted,#8a8aa0)', fontSize: '.82rem', marginBottom: 6 }}>
                         {dateExclusionNote}
                       </div>
