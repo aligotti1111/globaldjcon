@@ -219,9 +219,11 @@ export function buildBookingRequestBody(opts: {
 
   // Discount breakdown — when the booking used a sale/promo code, show the
   // original price + which discount, as the rate's parenthetical.
+  // Neutral, transactional phrasing ("−$X", not "save $X") so the deal-style
+  // wording doesn't push the email into Gmail's Promotions tab.
   const discountBreakdown =
     discAmt > 0 && origRate != null
-      ? `was ${currencySymbol(offerCurrency)}${origRate.toLocaleString()} — ${escHtml(discLabel)}, save ${currencySymbol(offerCurrency)}${discAmt.toLocaleString()}`
+      ? `was ${currencySymbol(offerCurrency)}${origRate.toLocaleString()} — ${escHtml(discLabel)} (−${currencySymbol(offerCurrency)}${discAmt.toLocaleString()})`
       : undefined;
 
   // Set type (club) — "Event Type" labelling belongs to mobile bookings.
@@ -389,7 +391,7 @@ export function buildBookingRequestConfirmationBody(opts: {
     ? Number(confHourlyRate) : null;
   const confDiscountBreakdown =
     confDiscAmt > 0 && confOrigRate != null
-      ? `was ${currencySymbol(confCurrency)}${confOrigRate.toLocaleString()} — ${escHtml(confDiscLabel)}, save ${currencySymbol(confCurrency)}${confDiscAmt.toLocaleString()}`
+      ? `was ${currencySymbol(confCurrency)}${confOrigRate.toLocaleString()} — ${escHtml(confDiscLabel)} (−${currencySymbol(confCurrency)}${confDiscAmt.toLocaleString()})`
       : undefined;
   const confEquipmentBase = ({
     sound_system: 'DJ provides system + decks',
