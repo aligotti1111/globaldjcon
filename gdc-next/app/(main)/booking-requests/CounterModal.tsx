@@ -276,7 +276,7 @@ export default function CounterModal({ booking, group, onClose, onSaved }: Props
           venue_address?: string | null;
           package_title?: string | null;
         };
-        await fetch('/api/send-email', {
+        const mailRes = await fetch('/api/send-email', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -301,8 +301,22 @@ export default function CounterModal({ booking, group, onClose, onSaved }: Props
             currency: bExt.currency || 'USD',
           }),
         });
+        // The counter is already saved; the email is best-effort. But don't hide
+        // a failure — if the other party can't be notified (e.g. no deliverable
+        // address on file), tell the user so they can reach out another way,
+        // instead of silently assuming the notification went out.
+        if (!mailRes.ok) {
+          const j = await mailRes.json().catch(() => ({} as { error?: string }));
+          console.error('Counter email failed:', mailRes.status, j);
+          alert(
+            'Your counter was saved, but we could not email the other party a notification' +
+            (j.error ? ` (${j.error})` : '') +
+            '. They can still see it on their end — you may want to follow up directly.'
+          );
+        }
       } catch (e) {
-        console.warn('Counter email failed:', e);
+        console.error('Counter email failed:', e);
+        alert('Your counter was saved, but the notification email could not be sent. You may want to follow up with the other party directly.');
       }
 
       // Build the updated row to hand back to the parent so it can patch
