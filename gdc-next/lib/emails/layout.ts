@@ -325,7 +325,6 @@ export function billBreakdownBox(
     b.bundledCocktail && cocktailAdd <= 0 ? 'Cocktail Hour' : null,
   ].filter(Boolean) as string[];
   const discAmt = b.discountAmount != null ? Number(b.discountAmount) : 0;
-  const discPct = b.discountPct != null ? Number(b.discountPct) : 0;
   // Nothing to break down → no box.
   if (cocktailAdd <= 0 && ceremonyAdd <= 0 && addonAdd <= 0 && taxAmt <= 0 && depAmt <= 0
       && discAmt <= 0 && bundled.length === 0) return '';
@@ -341,18 +340,31 @@ export function billBreakdownBox(
   // white-space:nowrap stops the amount itself from breaking.
   const row = (label: string, val: string, o?: { bold?: boolean; muted?: boolean; top?: boolean }) =>
     `<tr><td style="padding:6px 0;vertical-align:top;${o?.top ? 'border-top:1px solid #e0e0e0;' : ''}color:${o?.muted ? '#888' : '#1a1a2e'};font-size:14px;${o?.bold ? 'font-weight:700;' : ''}">${label}</td><td style="padding:6px 0;vertical-align:top;white-space:nowrap;${o?.top ? 'border-top:1px solid #e0e0e0;' : ''}text-align:right;color:${o?.muted ? '#888' : '#1a1a2e'};font-size:14px;${o?.bold ? 'font-weight:700;' : ''}">${val}</td></tr>`;
+  // A discount was applied. The stored item prices (basePrice, add-ons,
+  // subtotal) are ALREADY net of it, so the pre-discount figure for each line is
+  // reconstructed by scaling it up by the same ratio the discount scaled the
+  // whole subtotal down: original = net × (subtotal + discount) / subtotal. This
+  // distributes a flat OR a percentage code across the lines so each row's
+  // originals still sum to the pre-discount subtotal and the per-row savings sum
+  // to the total discount.
+  const hasDisc = discAmt > 0 && subtotal > 0;
+  const discRatio = hasDisc ? (subtotal + discAmt) / subtotal : 1;
+  // Render a price cell: when a discount applies, the pre-discount amount struck
+  // through, then the discounted amount beside it; otherwise just the amount.
+  const priceCell = (net: number, prefix = '') =>
+    hasDisc
+      ? `<span style="color:#999;text-decoration:line-through;font-weight:400;">${prefix}${money(net * discRatio)}</span>&nbsp;&nbsp;${prefix}${money(net)}`
+      : `${prefix}${money(net)}`;
   const rows: string[] = [];
   if (cocktailAdd > 0 || ceremonyAdd > 0 || addonAdd > 0) {
-    rows.push(row(b.packageTitle ? `Package: ${escHtml(b.packageTitle)}` : 'Package price', money(basePrice)));
-    if (cocktailAdd > 0) rows.push(row('Cocktail Hour', `+${money(cocktailAdd)}`, { muted: true }));
-    if (ceremonyAdd > 0) rows.push(row('Music For Ceremony', `+${money(ceremonyAdd)}`, { muted: true }));
+    rows.push(row(b.packageTitle ? `Package: ${escHtml(b.packageTitle)}` : 'Package price', priceCell(basePrice)));
+    if (cocktailAdd > 0) rows.push(row('Cocktail Hour', priceCell(cocktailAdd, '+'), { muted: true }));
+    if (ceremonyAdd > 0) rows.push(row('Music For Ceremony', priceCell(ceremonyAdd, '+'), { muted: true }));
     for (const a of addonItems) {
-      rows.push(row(escHtml(a.title), `+${money(Number(a.price) || 0)}`, { muted: true }));
+      rows.push(row(escHtml(a.title), priceCell(Number(a.price) || 0, '+'), { muted: true }));
     }
   } else {
-    // subtotal is already net of any discount — the saving is shown as its own
-    // "Total saving" line under the Total Event Cost below, not inline here.
-    rows.push(row('Total Price', money(subtotal)));
+    rows.push(row('Total Price', priceCell(subtotal)));
   }
   if (bundled.length > 0) {
     const list = bundled.length === 2 ? `${bundled[0]} and ${bundled[1]}` : bundled[0];
@@ -361,12 +373,15 @@ export function billBreakdownBox(
     );
   }
   if (taxAmt > 0) rows.push(row(`Sales tax${taxPct > 0 ? ` (${taxPct}%)` : ''}`, money(taxAmt)));
-  // Discount as a PLAIN line item (not a green "saving · −$X" banner). The
-  // promo-style wording and deal-green color made Gmail file these notes under
-  // Promotions, so this reads as a neutral transactional line in the normal
-  // body color. Placed before the total so the math still reads top-to-bottom.
-  if (discAmt > 0) rows.push(row('Discount applied', `−${money(discAmt)}`, { muted: true }));
   rows.push(row(taxAmt > 0 ? 'Total Cost (with tax)' : 'Total Cost', money(total), { bold: true, top: true }));
+  // Total discount, centered across the box's full width at the very bottom —
+  // the single summary of everything saved above. Neutral body color (no
+  // deal-green) so Gmail keeps the email out of Promotions.
+  if (hasDisc) {
+    rows.push(
+      `<tr><td colspan="2" style="padding:12px 0 2px;text-align:center;color:#1a1a2e;font-size:14px;font-weight:700;">Total discount: −${money(discAmt)}</td></tr>`,
+    );
+  }
   // Payment schedule lives in its own table under a "Payment Schedule" heading
   // (matching the manual-booking email) rather than as more rows under Total.
   const scheduleRows: string[] = [];
