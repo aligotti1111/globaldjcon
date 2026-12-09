@@ -37,7 +37,7 @@ type Slot =
   | 'deposit_receipt' | 'balance_receipt'
   | 'planner_sent' | 'planner_reminder'
   | 'guestlist_sent' | 'rider_sent'
-  | 'cancelled' | 'cancel_requested';
+  | 'cancelled' | 'booking_cancelled' | 'cancel_requested';
 
 interface BookingRow {
   id: string;
@@ -97,7 +97,12 @@ export async function GET() {
     // Planner & Playlist was sent to the host.
     note(b.id, b.planner_sent_at, 'planner_sent');
     // Cancelled outright, or the DJ asked the host to cancel.
-    if (b.status === 'cancelled') note(b.id, b.cancel_requested_at || b.updated_at, 'cancelled');
+    // A cancelled booking that was ONCE approved (accepted_at set) is a real
+    // "Booking cancelled" — it still has a dashboard card to open. A cancelled
+    // one that was never approved is just a cancelled REQUEST: it has no card
+    // and no page, so it's a dead-end "Booking request cancelled" (the bell
+    // renders that one non-clickable, with no View).
+    if (b.status === 'cancelled') note(b.id, b.cancel_requested_at || b.updated_at, b.accepted_at ? 'booking_cancelled' : 'cancelled');
     else if (b.cancel_status === 'requested' && b.cancel_requested_by === 'dj') {
       note(b.id, b.cancel_requested_at, 'cancel_requested');
     }
