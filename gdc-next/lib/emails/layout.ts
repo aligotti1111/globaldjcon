@@ -328,7 +328,12 @@ export function billBreakdownBox(
   // Nothing to break down → no box.
   if (cocktailAdd <= 0 && ceremonyAdd <= 0 && addonAdd <= 0 && taxAmt <= 0 && depAmt <= 0
       && discAmt <= 0 && bundled.length === 0) return '';
-  const basePrice = subtotal - cocktailAdd - ceremonyAdd - addonAdd;
+  // The stored subtotal (quotedRate) is ALREADY net of the discount, while the
+  // add-on prices (add-ons, cocktail, ceremony) are stored at their FULL,
+  // pre-discount amounts. So the pre-discount subtotal is subtotal + discount,
+  // and the package's own pre-discount price is that minus the full add-ons.
+  const grossSubtotal = subtotal + discAmt;
+  const basePrice = grossSubtotal - cocktailAdd - ceremonyAdd - addonAdd;
   const taxPct = b.taxPct != null ? Number(b.taxPct) : 0;
   const total = b.totalWithTax != null ? Number(b.totalWithTax) : subtotal + taxAmt;
   const depPct = b.depositPct != null ? Number(b.depositPct) : 0;
@@ -339,16 +344,14 @@ export function billBreakdownBox(
   // white-space:nowrap stops the amount itself from breaking.
   const row = (label: string, val: string, o?: { bold?: boolean; muted?: boolean; top?: boolean }) =>
     `<tr><td style="padding:6px 0;vertical-align:top;${o?.top ? 'border-top:1px solid #e0e0e0;' : ''}color:${o?.muted ? '#888' : '#1a1a2e'};font-size:14px;${o?.bold ? 'font-weight:700;' : ''}">${label}</td><td style="padding:6px 0;vertical-align:top;white-space:nowrap;${o?.top ? 'border-top:1px solid #e0e0e0;' : ''}text-align:right;color:${o?.muted ? '#888' : '#1a1a2e'};font-size:14px;${o?.bold ? 'font-weight:700;' : ''}">${val}</td></tr>`;
-  // A discount was applied. The stored item prices (basePrice, add-ons,
-  // subtotal) are the FULL, pre-discount amounts — the discount is a single
-  // total taken off the bottom, not folded into each line. So each line shows
-  // its full price struck through, then the discounted price beside it, where
-  // the discount is distributed across the lines in proportion to their share of
-  // the subtotal: discounted = full × (subtotal − discount) / subtotal. This
+  // A discount was applied. basePrice and the add-on prices above are the FULL,
+  // pre-discount amounts; the discount scaled the whole subtotal down by
+  // subtotal / grossSubtotal (net ÷ gross). So each line shows its full price
+  // struck through, then that same full price × the net ratio beside it. This
   // spreads a flat OR a percentage code so the discounted lines sum to the net
-  // total and the per-line savings sum to the total discount.
-  const hasDisc = discAmt > 0 && subtotal > 0;
-  const netRatio = hasDisc ? (subtotal - discAmt) / subtotal : 1;
+  // subtotal and the per-line savings sum to the total discount.
+  const hasDisc = discAmt > 0 && grossSubtotal > 0;
+  const netRatio = hasDisc ? subtotal / grossSubtotal : 1;
   // Render a price cell: when a discount applies, the full amount struck
   // through, then the discounted amount beside it; otherwise just the amount.
   const priceCell = (full: number, prefix = '') =>
@@ -364,7 +367,7 @@ export function billBreakdownBox(
       rows.push(row(escHtml(a.title), priceCell(Number(a.price) || 0, '+'), { muted: true }));
     }
   } else {
-    rows.push(row('Total Price', priceCell(subtotal)));
+    rows.push(row('Total Price', priceCell(grossSubtotal)));
   }
   if (bundled.length > 0) {
     const list = bundled.length === 2 ? `${bundled[0]} and ${bundled[1]}` : bundled[0];
@@ -373,10 +376,9 @@ export function billBreakdownBox(
     );
   }
   if (taxAmt > 0) rows.push(row(`Sales tax${taxPct > 0 ? ` (${taxPct}%)` : ''}`, money(taxAmt)));
-  // The stored total is the FULL price; the discount is taken off here so the
-  // Total Cost equals the discounted line items plus tax (full − discount + tax).
-  const netTotal = hasDisc ? total - discAmt : total;
-  rows.push(row(taxAmt > 0 ? 'Total Cost (with tax)' : 'Total Cost', money(netTotal), { bold: true, top: true }));
+  // total (totalWithTax) is ALREADY net of the discount — it's the sum of the
+  // discounted line items plus tax — so it's shown as-is, not reduced again.
+  rows.push(row(taxAmt > 0 ? 'Total Cost (with tax)' : 'Total Cost', money(total), { bold: true, top: true }));
   // Total discount, centered across the box's full width at the very bottom —
   // the single summary of everything saved above. Neutral body color (no
   // deal-green) so Gmail keeps the email out of Promotions.
@@ -390,7 +392,7 @@ export function billBreakdownBox(
   const scheduleRows: string[] = [];
   if (depAmt > 0) {
     scheduleRows.push(row(`Deposit${depPct > 0 ? ` (${depPct}%)` : ''} — to reserve`, money(depAmt)));
-    scheduleRows.push(row('Balance due day of event', money(netTotal - depAmt), { bold: true }));
+    scheduleRows.push(row('Balance due day of event', money(total - depAmt), { bold: true }));
   }
   const heading = (text: string, first: boolean) =>
     `<div style="font-size:17px;font-weight:800;color:#1a1a2e;margin:${first ? '0' : '22px'} 0 10px;text-transform:uppercase;letter-spacing:.04em;">${text}</div>`;
