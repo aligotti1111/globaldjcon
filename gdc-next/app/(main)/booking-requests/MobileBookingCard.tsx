@@ -617,7 +617,7 @@ export default function MobileBookingCard(props: Props) {
             {cocktailP > 0 && row('Cocktail hour', priceCell(cocktailP))}
             {taxAmt > 0 && row(`Sales tax (${taxPct}%)`, money2(taxAmt))}
             {divider}
-            {row('Total Event Cost (with tax)', money2(totalWithTax), true)}
+            {row(taxAmt > 0 ? 'Total Event Cost (with tax)' : 'Total Event Cost', money2(totalWithTax), true)}
             {/* Saving sits tucked right under the Total (not as an itemized
                 line), and says WHY: a promo code the host entered ("Promo Code:
                 CODE") vs the DJ's account-wide sale (no code — its name is kept
