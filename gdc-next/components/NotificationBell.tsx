@@ -73,7 +73,7 @@ function slotGlyph(shape: Shape) {
   }
 }
 
-function SlotChip({ slot }: { slot: string }) {
+function SlotChip({ slot, showView = true }: { slot: string; showView?: boolean }) {
   const s = SLOT_STYLE[slot] || { shape: 'check' as Shape, tone: 'green' as Tone };
   const color = TONE_COLOR[s.tone];
   return (
@@ -88,7 +88,7 @@ function SlotChip({ slot }: { slot: string }) {
       >
         <svg width="18" height="18" viewBox="0 0 24 24">{slotGlyph(s.shape)}</svg>
       </span>
-      <span style={{ fontSize: '.6rem', fontWeight: 700, letterSpacing: '.04em', color: 'var(--neon,#00e0a4)' }}>View</span>
+      {showView && <span style={{ fontSize: '.6rem', fontWeight: 700, letterSpacing: '.04em', color: 'var(--neon,#00e0a4)' }}>View</span>}
     </span>
   );
 }
@@ -304,14 +304,17 @@ export default function NotificationBell({
                 key={`${it.bookingId}-${it.at}`}
                 type="button"
                 onClick={() => {
+                  // A CANCELLED booking has nowhere to land — it's gone from the
+                  // dashboard AND from the Booking Requests list — so this row is
+                  // informational only: no navigation, no "View" (see below).
+                  if (it.slot === 'cancelled') return;
                   setOpen(false);
-                  // A declined or cancelled booking isn't on the events dashboard
-                  // (it never became a confirmed event) — it lives on the Booking
-                  // Requests page under the Declined tab. Send those rows there,
-                  // deep-linked to the exact request (?open= selects the tab,
-                  // expands it, and scrolls to it). Accepted/other rows fall
+                  // A declined request isn't on the events dashboard (it never
+                  // became a confirmed event) — it lives on the Booking Requests
+                  // page under the Declined tab. ?open= selects that tab, expands
+                  // the request, and scrolls to it. Accepted/other rows fall
                   // through to the dashboard logic below.
-                  if (it.slot === 'denied' || it.slot === 'cancelled') {
+                  if (it.slot === 'denied') {
                     router.push(`/booking-requests?open=${encodeURIComponent(it.bookingId)}`);
                     return;
                   }
@@ -335,7 +338,9 @@ export default function NotificationBell({
                 style={{
                   display: 'flex', gap: 11, alignItems: 'center', width: '100%', textAlign: 'left',
                   padding: '11px 15px', background: 'transparent', border: 'none',
-                  borderBottom: '1px solid rgba(255,255,255,.05)', cursor: 'pointer',
+                  borderBottom: '1px solid rgba(255,255,255,.05)',
+                  // A cancelled row doesn't go anywhere, so it isn't a pointer.
+                  cursor: it.slot === 'cancelled' ? 'default' : 'pointer',
                 }}
               >
                 <span style={{ flex: 1, minWidth: 0 }}>
@@ -353,7 +358,7 @@ export default function NotificationBell({
                     </span>
                   )}
                 </span>
-                <SlotChip slot={it.slot} />
+                <SlotChip slot={it.slot} showView={it.slot !== 'cancelled'} />
               </button>
             ))
           )}
