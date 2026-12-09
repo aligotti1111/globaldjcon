@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useConfirm } from '@/components/ConfirmModal';
 import styles from './updateDjProfile.module.css';
 import { createClient } from '@/lib/supabase/client';
+import { eventTypeLabel } from '@/lib/emails/format';
 import type { PromoCode, Sale, DiscountExclusion } from '@/app/(main)/[slug]/bookingSettings';
 
 interface Props {
@@ -34,6 +35,7 @@ interface Redemption {
   id: string | null;
   requester_name: string | null;
   event_date: string | null;
+  event_type: string | null;
   created_at: string | null;
   discount_code: string | null;
   discount_label: string | null;
@@ -46,6 +48,24 @@ function fmtDate(s: string | null): string {
   if (!s) return '';
   const d = new Date(s.length <= 10 ? `${s}T00:00:00` : s);
   return isNaN(d.getTime()) ? '' : d.toLocaleDateString();
+}
+
+// Event date with the month written out, e.g. "December 9, 2026". Noon-anchored
+// so a timezone shift can't bump it to the day before.
+function fmtEventDateLong(s: string | null): string {
+  if (!s) return '';
+  const d = new Date(s.length <= 10 ? `${s}T12:00:00` : s);
+  return isNaN(d.getTime())
+    ? ''
+    : d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+}
+
+// A redemption's meta line: "December 9, 2026 | Wedding". Falls back to just the
+// date (or just the type) when one side is missing.
+function redemptionMeta(r: Redemption): string {
+  const date = fmtEventDateLong(r.event_date);
+  const type = eventTypeLabel(r.event_type);
+  return [date, type].filter(Boolean).join(' | ');
 }
 
 const labelStyle: React.CSSProperties = {
@@ -372,7 +392,7 @@ export default function DiscountsSection({ promoCodes, sale, saleHistory = [], e
       if (!user) return;
       const { data } = await supabase
         .from('bookings')
-        .select('id, requester_name, event_date, created_at, discount_code, discount_label, discount_amount, original_rate, currency')
+        .select('id, requester_name, event_date, event_type, created_at, discount_code, discount_label, discount_amount, original_rate, currency')
         .eq('dj_id', user.id)
         .not('discount_amount', 'is', null)
         .order('created_at', { ascending: false });
@@ -972,8 +992,7 @@ export default function DiscountsSection({ promoCodes, sale, saleHistory = [], e
                     <span style={{ color: 'var(--white,#fff)' }}>
                       {r.requester_name || 'Someone'}
                       <span style={{ color: 'var(--muted,#8a8aa0)' }}>
-                        {' '}· booked {fmtDate(r.created_at)}
-                        {r.discount_label ? ` · ${r.discount_label}` : ''}
+                        {redemptionMeta(r) ? ` · ${redemptionMeta(r)}` : ''}
                       </span>
                     </span>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
@@ -1075,8 +1094,7 @@ export default function DiscountsSection({ promoCodes, sale, saleHistory = [], e
                           <span style={{ color: 'var(--white,#fff)' }}>
                             {r.requester_name || 'Someone'}
                             <span style={{ color: 'var(--muted,#8a8aa0)' }}>
-                              {' '}· booked {fmtDate(r.created_at)}
-                              {r.discount_label ? ` · ${r.discount_label}` : ''}
+                              {redemptionMeta(r) ? ` · ${redemptionMeta(r)}` : ''}
                             </span>
                           </span>
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
@@ -1286,7 +1304,7 @@ export default function DiscountsSection({ promoCodes, sale, saleHistory = [], e
                     >
                       <span style={{ color: 'var(--white,#fff)' }}>
                         {r.requester_name || 'Someone'}
-                        <span style={{ color: 'var(--muted,#8a8aa0)' }}> · booked {fmtDate(r.created_at)}</span>
+                        <span style={{ color: 'var(--muted,#8a8aa0)' }}>{redemptionMeta(r) ? ` · ${redemptionMeta(r)}` : ''}</span>
                       </span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
                         <span style={{ color: 'var(--neon,#00e0a4)' }}>
