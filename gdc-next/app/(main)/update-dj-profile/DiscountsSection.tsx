@@ -264,8 +264,8 @@ function CodeFields({
           value={value.type}
           onChange={(e) => onField({ type: e.target.value as 'percent' | 'flat' })}
         >
-          <option value="percent">% OFF</option>
-          <option value="flat">{currencySymbol} OFF</option>
+          <option value="percent">%</option>
+          <option value="flat">{currencySymbol}</option>
         </select>
       </div>
       <div style={{ ...fieldWrap, flex: '0 0 130px' }}>
@@ -1177,7 +1177,7 @@ export default function DiscountsSection({ promoCodes, sale, saleHistory = [], e
           <div style={{ border: '1px solid var(--neon, #00e0a4)', borderRadius: 10, padding: '.85rem', marginBottom: '.9rem' }}>
             <div style={isNarrow
               ? { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', alignItems: 'flex-end' }
-              : { display: 'flex', flexWrap: 'wrap', gap: '1.1rem', alignItems: 'flex-end' }}>
+              : { display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '1.1rem', alignItems: 'flex-end' }}>
               <CodeFields value={draft} onField={(p) => setDraft({ ...draft, ...p })} currencySymbol={currencySymbol} />
             </div>
             <div style={{ display: 'flex', gap: '.6rem', marginTop: '.85rem', justifyContent: 'flex-end' }}>
@@ -1230,7 +1230,7 @@ export default function DiscountsSection({ promoCodes, sale, saleHistory = [], e
               <div key={i} style={{ border: '1px solid var(--neon, #00e0a4)', borderRadius: 10, padding: '.85rem', marginBottom: '.75rem' }}>
                 <div style={isNarrow
                   ? { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', alignItems: 'flex-end' }
-                  : { display: 'flex', flexWrap: 'wrap', gap: '1.1rem', alignItems: 'flex-end' }}>
+                  : { display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '1.1rem', alignItems: 'flex-end' }}>
                   <CodeFields value={editBuf} onField={(p) => setEditBuf({ ...editBuf, ...p })} currencySymbol={currencySymbol} />
                 </div>
                 <div style={{ display: 'flex', gap: '.6rem', marginTop: '.85rem', justifyContent: 'flex-end' }}>
