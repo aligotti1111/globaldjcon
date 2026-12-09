@@ -590,12 +590,20 @@ export async function POST(req: Request) {
     const confOrigRate = body.originalRate != null ? Number(body.originalRate) : null;
     const confDiscLabel = (body.discountLabel as string) || 'Discount';
     const dateStr = fmtDate(eventDate);
+    // Build the price breakdown from the booking row with the SAME helper the DJ
+    // email uses, so the host's confirmation shows an identical breakdown. Only
+    // possible when the client passes the new booking's id (it does, right after
+    // creating it); otherwise the builder falls back to the passed-in fields.
+    const confBillBox = typeof body.bookingId === 'string'
+      ? await billBreakdownForBooking(body.bookingId, confCurrency)
+      : undefined;
     emailPayload = {
       from: FROM,
       replyTo: REPLY_TO,
       to: [requesterEmail],
       subject: `Booking request sent to ${djName || 'your DJ'} – ${dateStr}`,
       html: emailTemplate(buildBookingRequestConfirmationBody({
+        billBoxOverride: confBillBox,
         djName, requesterName, eventType,
         eventDetails: body.eventDetails as string | undefined,
         packageTitle, packageDetails,
