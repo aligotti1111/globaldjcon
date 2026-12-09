@@ -504,7 +504,9 @@ export default function DiscountsSection({ promoCodes, sale, saleHistory = [], e
     const now = Date.now();
     const started = !sale.starts || new Date(`${sale.starts}T00:00:00`).getTime() <= now;
     if (started) {
-      const ended: Sale = { ...sale, ends: todayStr, active: false };
+      // ended_at is the PRECISE cutoff; a booking after it belongs to the next
+      // sale, so two sales that run on the same calendar day keep separate lists.
+      const ended: Sale = { ...sale, ends: todayStr, ended_at: new Date(now).toISOString(), active: false };
       onChange({ sale: {}, sale_history: [ended, ...saleHistory] });
     } else {
       onChange({ sale: {} });
@@ -529,9 +531,9 @@ export default function DiscountsSection({ promoCodes, sale, saleHistory = [], e
   useEffect(() => {
     const pct = sale.percent ?? 0;
     if (pct <= 0 || !sale.ends) return;
-    const ended = new Date(`${sale.ends}T23:59:59`).getTime() < Date.now();
-    if (!ended) return;
-    onChange({ sale: {}, sale_history: [{ ...sale }, ...saleHistory] });
+    const endMs = new Date(`${sale.ends}T23:59:59`).getTime();
+    if (endMs >= Date.now()) return;
+    onChange({ sale: {}, sale_history: [{ ...sale, ended_at: new Date(endMs).toISOString() }, ...saleHistory] });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sale.percent, sale.ends, sale.starts]);
 
@@ -596,22 +598,46 @@ export default function DiscountsSection({ promoCodes, sale, saleHistory = [], e
     return c.type === 'percent' ? `${c.value}% off` : `${currencySymbol}${c.value} off`;
   }
 
-  // Bookings that used the CURRENT sale — i.e. sale-discounted bookings that
-  // landed inside this sale's window. An empty/new sale (no percent) has none,
-  // so the "Used" cell reads 0 instead of the all-time total.
-  const currentSaleUsage = (() => {
-    if ((sale.percent ?? 0) <= 0) return [];
-    const startMs = sale.starts ? new Date(`${sale.starts}T00:00:00`).getTime()
-      : (sale.started_at ? new Date(sale.started_at).getTime() : null);
-    const endMs = sale.ends ? new Date(`${sale.ends}T23:59:59`).getTime() : null;
-    return saleUsage.filter((r) => {
+  // Attribute each sale-discounted booking to exactly ONE sale, so a sale's
+  // "Used" list is frozen the moment the next sale starts. Each sale owns the
+  // window [its start, the NEXT sale's start) — bounded tighter by its own
+  // ended_at when it was ended before the next one began. Without this, two
+  // sales that ran on the same calendar day both matched the same day-level
+  // window and showed the same people.
+  const saleStartMs = (s: Sale): number | null =>
+    s.started_at ? new Date(s.started_at).getTime()
+      : (s.starts ? new Date(`${s.starts}T00:00:00`).getTime() : null);
+  // Every sale's start, ascending — used to find where one sale's window ends.
+  const allSaleStarts = [sale, ...saleHistory]
+    .map(saleStartMs)
+    .filter((n): n is number => n != null)
+    .sort((a, b) => a - b);
+  const saleWindow = (s: Sale): { start: number | null; end: number } => {
+    const start = saleStartMs(s);
+    // Upper bound: the first sale that started strictly AFTER this one; if none,
+    // this is the newest/live sale so it runs to now.
+    let end = Date.now();
+    if (start != null) {
+      const next = allSaleStarts.find((ms) => ms > start);
+      if (next != null) end = next;
+    }
+    // A sale ended before the next began caps the window at its own end.
+    if (s.ended_at) end = Math.min(end, new Date(s.ended_at).getTime());
+    else if (s.ends) end = Math.min(end, new Date(`${s.ends}T23:59:59`).getTime());
+    return { start, end };
+  };
+  const usersInWindow = (w: { start: number | null; end: number }): Redemption[] =>
+    saleUsage.filter((r) => {
       if (!r.created_at) return false;
       const t = new Date(r.created_at).getTime();
-      if (startMs != null && t < startMs) return false;
-      if (endMs != null && t > endMs) return false;
+      if (w.start != null && t < w.start) return false;
+      if (t >= w.end) return false;
       return true;
     });
-  })();
+
+  // Bookings that used the CURRENT sale. An empty/new sale (no percent) has none,
+  // so the "Used" cell reads 0 instead of the all-time total.
+  const currentSaleUsage = (sale.percent ?? 0) <= 0 ? [] : usersInWindow(saleWindow(sale));
 
   // Is a sale actually running right now (percent set + inside its window)? Drives
   // the "Sale live" badge in the banner.
@@ -1043,15 +1069,12 @@ export default function DiscountsSection({ promoCodes, sale, saleHistory = [], e
                 : undefined}
             >
             {saleHistory.map((h, hi) => {
-              const startMs = h.starts ? new Date(`${h.starts}T00:00:00`).getTime() : (h.started_at ? new Date(h.started_at).getTime() : null);
-              const endMs = h.ends ? new Date(`${h.ends}T23:59:59`).getTime() : null;
-              const people = saleUsage.filter((r) => {
-                if (!r.created_at) return false;
-                const t = new Date(r.created_at).getTime();
-                if (startMs != null && t < startMs) return false;
-                if (endMs != null && t > endMs) return false;
-                return true;
-              });
+              // Each past sale owns only the bookings inside its own window
+              // (start → next sale's start, capped at its ended_at), so ending a
+              // sale freezes its list and the next sale starts a fresh one.
+              const win = saleWindow(h);
+              const startMs = win.start;
+              const people = usersInWindow(win);
               const open = expandedPast === hi;
               const clickable = people.length > 0;
               return (
