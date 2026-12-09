@@ -1027,6 +1027,7 @@ export default function MobileBookingForm({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             type: 'booking_request_confirmation',
+            bookingId: json.id,
             requesterUserId: currentUser.id,
             requesterName: normalizeName(fullName) || currentUser.name,
             djName: dj.name,
