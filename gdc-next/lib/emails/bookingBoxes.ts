@@ -84,6 +84,31 @@ export async function billBreakdownForBooking(
         bundledCeremony: !!data.ceremony_needed,
       }, currencySymbol(cur), cur);
     }
+    // Deposit for the Payment Schedule. Prefer the frozen snapshot; but when the
+    // booking never froze one (a quote/counter that hadn't set a price yet), fall
+    // back to the DJ's CURRENT deposit % so the schedule still shows — matching
+    // what the booking-request email renders.
+    let snapDepPct = data.deposit_pct != null ? Number(data.deposit_pct) : 0;
+    let snapDepAmt = data.deposit_amount != null ? Number(data.deposit_amount) : 0;
+    if (snapDepPct <= 0 && snapDepAmt <= 0 && data.dj_id) {
+      try {
+        const { data: dj } = await admin
+          .from('users').select('booking_settings, dj_type').eq('id', data.dj_id)
+          .maybeSingle<{ booking_settings: string | null; dj_type: string | null }>();
+        const bs = dj?.booking_settings
+          ? (typeof dj.booking_settings === 'string' ? JSON.parse(dj.booking_settings) : dj.booking_settings)
+          : null;
+        if (bs) {
+          const isClub = (data.booking_type || dj?.dj_type) === 'club';
+          const dp = Number(isClub ? bs.club_deposit_pct : bs.mob_deposit_pct);
+          if (Number.isFinite(dp) && dp > 0) {
+            snapDepPct = dp;
+            const totalForDep = data.total_with_tax != null ? Number(data.total_with_tax) : Number(data.quoted_rate ?? 0);
+            snapDepAmt = totalForDep > 0 ? Number(((totalForDep * dp) / 100).toFixed(2)) : 0;
+          }
+        }
+      } catch { /* leave the frozen (possibly empty) values */ }
+    }
     return billBreakdownBox({
       quotedRate: data.quoted_rate,
       packageTitle: data.package_title,
@@ -99,8 +124,8 @@ export async function billBreakdownForBooking(
       taxPct: data.tax_pct,
       taxAmount: data.tax_amount,
       totalWithTax: data.total_with_tax,
-      depositPct: data.deposit_pct,
-      depositAmount: data.deposit_amount,
+      depositPct: snapDepPct || null,
+      depositAmount: snapDepAmt || null,
     }, currencySymbol(cur), cur);
   } catch {
     return '';
