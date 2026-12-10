@@ -1301,8 +1301,37 @@ export async function POST(req: Request) {
       );
     }
     const recipientName = body.recipientName as string | undefined;
-    const senderName = body.senderName as string | undefined;
     const fromRole = body.fromRole as string | undefined;
+    // Sender name: trust the client's value, but when it's missing fall back to
+    // the real name from the booking row so the email reads "DJ <name>" / the
+    // host's name instead of the generic "the other party".
+    let senderName = body.senderName as string | undefined;
+    if ((!senderName || !senderName.trim()) && typeof body.bookingId === 'string') {
+      try {
+        const { data: sRow } = await createAdminClient()
+          .from('bookings')
+          .select('dj_id, requester_id, requester_name')
+          .eq('id', body.bookingId)
+          .maybeSingle<{ dj_id: string | null; requester_id: string | null; requester_name: string | null }>();
+        if (sRow) {
+          if (fromRole === 'dj' && sRow.dj_id) {
+            const { data: djU } = await createAdminClient()
+              .from('users').select('name').eq('id', sRow.dj_id)
+              .maybeSingle<{ name: string | null }>();
+            senderName = djU?.name || undefined;
+          } else {
+            // Host countered — their booking-level name first, else their account.
+            senderName = sRow.requester_name || undefined;
+            if ((!senderName || !senderName.trim()) && sRow.requester_id) {
+              const { data: hU } = await createAdminClient()
+                .from('users').select('name').eq('id', sRow.requester_id)
+                .maybeSingle<{ name: string | null }>();
+              senderName = hU?.name || undefined;
+            }
+          }
+        }
+      } catch { /* non-fatal — falls back to the generic wording below */ }
+    }
     // Only text when the DJ countered the host (recipient = host). A host's
     // own counter goes to the DJ, so texting the host would be wrong.
     if (fromRole === 'dj' && typeof body.bookingId === 'string') {
