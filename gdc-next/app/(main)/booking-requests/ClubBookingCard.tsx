@@ -130,7 +130,10 @@ export default function ClubBookingCard(props: Props) {
           const amt = log[log.length - 2].amount;
           if (typeof amt === 'number' && !Number.isNaN(amt)) return amt;
         }
-        return (b.quoted_rate as number | null | undefined) ?? (b.offer_amount as number | null | undefined) ?? null;
+        // Club/bar negotiations run multiple rounds, so the log's second-to-last
+        // entry above is the real "previous" amount; this fallback (original
+        // offer → quote) only applies to the first counter before a log exists.
+        return (b.offer_amount as number | null | undefined) ?? (b.quoted_rate as number | null | undefined) ?? null;
       })()
     : null;
 
