@@ -51,7 +51,7 @@ import {
   currencySymbol,
 } from '@/lib/constants';
 import { computeRate, type RateInfo } from './clubRate';
-import { readBookingPrefill, clearBookingPrefill, prefillSummary } from '@/lib/bookingPrefill';
+import { readBookingPrefill, saveBookingPrefill, clearBookingPrefill, prefillSummary } from '@/lib/bookingPrefill';
 
 interface DjLite {
   id: string;
@@ -188,8 +188,17 @@ export default function ClubBookingForm({
       if (!p) return;
       if (p.fullName) setFullName(p.fullName);
       if (p.phone) setPhone(p.phone);
+      if (p.email) setContactEmail(p.email);
       if (p.venueName) setVenueName(p.venueName);
       if (p.venueAddress) setVenueAddress(p.venueAddress);
+      // Club-specific fields saved by "Save for later" below.
+      if (p.venueType === 'bar' || p.venueType === 'club' || p.venueType === 'other') {
+        setVenueType(p.venueType);
+      }
+      if (p.venueTypeOther) setVenueTypeOther(p.venueTypeOther);
+      if (p.venueTypeOtherDesc) setVenueTypeOtherDesc(p.venueTypeOtherDesc);
+      if (p.setType) setSetType(p.setType);
+      if (p.equipment) setEquipment(p.equipment);
       // Times: the draft stores 24-hour "HH:MM" — set only if it's a real option.
       if (p.startTime && MOB_TIME_OPTIONS.some((o) => o.val === p.startTime)) {
         setStartTime(p.startTime);
@@ -211,6 +220,49 @@ export default function ClubBookingForm({
     return () => window.removeEventListener('gdc:open-booking', onOpen as EventListener);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefillSlug]);
+
+  // ── Close with "save to book later?" ───────────────────────────────
+  // Same as the mobile form: if the host typed any booking details, closing
+  // offers to stash them so a later visit (or re-opening this date) lands on a
+  // pre-filled form. "Discard" wipes the saved draft; a clean form just closes.
+  const [savePromptOpen, setSavePromptOpen] = useState(false);
+  const formHasData = !!(
+    venueName.trim() || venueAddress.trim() || venueType || setType || equipment
+    || startTime || endTime || offerAmount.trim() || notes.trim() || contactEmail.trim()
+  );
+  function requestClose() {
+    if (formHasData) setSavePromptOpen(true);
+    else onClose();
+  }
+  function saveForLater() {
+    if (prefillSlug) {
+      saveBookingPrefill({
+        slug: prefillSlug,
+        date: dateKey,
+        startTime: startTime || undefined,
+        endTime: endTime || undefined,
+        venueName: venueName || undefined,
+        venueAddress: venueAddress || undefined,
+        venueType: venueType || undefined,
+        venueTypeOther: venueTypeOther || undefined,
+        venueTypeOtherDesc: venueTypeOtherDesc || undefined,
+        setType: setType || undefined,
+        equipment: equipment || undefined,
+        fullName: fullName || undefined,
+        email: contactEmail || undefined,
+        phone: phone || undefined,
+        notes: notes || undefined,
+        ts: Date.now(),
+      });
+    }
+    setSavePromptOpen(false);
+    onClose();
+  }
+  function discardAndClose() {
+    if (prefillSlug) clearBookingPrefill(prefillSlug);
+    setSavePromptOpen(false);
+    onClose();
+  }
 
   // Approved bookings already on this date for this DJ. Shown in red
   // under Set Times so the customer can see what's already booked.
@@ -816,7 +868,7 @@ export default function ClubBookingForm({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             className={styles.formCloseBtn}
             aria-label="Close booking form"
           >
@@ -1494,6 +1546,70 @@ export default function ClubBookingForm({
           </button>
         </div>
       </div>
+
+      {/* Save-for-later prompt — shown when the host closes a form that has
+          details typed in. "Save" stashes the draft so re-opening this date
+          lands on a pre-filled form; "Discard" wipes it. */}
+      {savePromptOpen && (
+        <div
+          style={{
+            position: 'fixed', inset: 0, zIndex: 100000,
+            background: 'rgba(0,0,0,.72)', display: 'flex',
+            alignItems: 'center', justifyContent: 'center', padding: 20,
+          }}
+          onClick={() => setSavePromptOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#000', border: '1px solid rgba(255,255,255,.14)',
+              borderRadius: 16, maxWidth: 380, width: '100%', padding: '26px 24px',
+              boxShadow: '0 24px 60px -20px rgba(0,0,0,.9)',
+            }}
+          >
+            <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.5rem', letterSpacing: '.03em', color: '#fff' }}>
+              Save your details?
+            </div>
+            <div style={{ marginTop: 8, fontSize: '.86rem', lineHeight: 1.5, color: 'var(--muted,#8b8da3)' }}>
+              Keep what you&apos;ve entered so you can pick up where you left off next time you open this date.
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 20 }}>
+              <button
+                type="button"
+                onClick={saveForLater}
+                style={{
+                  width: '100%', padding: '13px 16px', borderRadius: 10, border: 'none',
+                  background: 'var(--neon,#00e0a4)', color: '#04241b', fontWeight: 700,
+                  fontSize: '.92rem', cursor: 'pointer',
+                }}
+              >
+                Save for later
+              </button>
+              <button
+                type="button"
+                onClick={discardAndClose}
+                style={{
+                  width: '100%', padding: '13px 16px', borderRadius: 10,
+                  border: '1px solid rgba(255,255,255,.2)', background: 'transparent',
+                  color: '#fff', fontWeight: 600, fontSize: '.92rem', cursor: 'pointer',
+                }}
+              >
+                Discard
+              </button>
+              <button
+                type="button"
+                onClick={() => setSavePromptOpen(false)}
+                style={{
+                  width: '100%', padding: '8px', border: 'none', background: 'transparent',
+                  color: 'var(--muted,#8b8da3)', fontSize: '.82rem', cursor: 'pointer',
+                }}
+              >
+                Keep editing
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </form>,
     document.body,
   );
