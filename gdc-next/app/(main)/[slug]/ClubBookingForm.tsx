@@ -354,7 +354,7 @@ export default function ClubBookingForm({
     return [
       {
         value: 'sound_system',
-        label: 'DJ Provides System + Decks',
+        label: 'DJ Provides Sound System + Decks',
         supported: !!bookingSettings.equip_full,
       },
       {
