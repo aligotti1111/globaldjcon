@@ -156,6 +156,20 @@ export default function MobileBookingCard(props: Props) {
   const bigPriceVal = hasCounter
     ? b.counter_rate!
     : (isApproved && agreedPrice != null ? agreedPrice : b.quoted_rate);
+  // On a counter, the price it's responding to — so the DJ/host sees what the
+  // number was before. The negotiation log's second-to-last entry is the prior
+  // amount; fall back to the original offer/quote when the log is too short.
+  const prevPrice = hasCounter
+    ? (() => {
+        const log = b.negotiation_log;
+        if (log && log.length >= 2) {
+          const amt = log[log.length - 2].amount;
+          if (typeof amt === 'number' && !Number.isNaN(amt)) return amt;
+        }
+        return (b.quoted_rate as number | null | undefined)
+          ?? (b.offer_amount as number | null | undefined) ?? null;
+      })()
+    : null;
 
   // ── Date + Time + Event Info slot ───────────────────────────────
   // Wrapping div adds top margin only — gives the first SectionFrame's
@@ -378,6 +392,14 @@ export default function MobileBookingCard(props: Props) {
           Awaiting price from {b.dj_name || 'DJ'}
         </div>
       ) : null}
+      {hasCounter && prevPrice != null && (
+        <div style={{ textAlign: 'center', marginTop: 6, fontSize: '.82rem', color: 'var(--muted)' }}>
+          Previous price:{' '}
+          <span style={{ textDecoration: 'line-through' }}>
+            {cur}{Number(prevPrice).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </span>
+        </div>
+      )}
       {b.package_title && (
         <div
           className={styles.packageBlock}
