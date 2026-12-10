@@ -517,18 +517,27 @@ export async function POST(req: Request) {
     // Mobile bookings carry an event_type; club/bar bookings don't.
     if (body.djUserId) {
       const isMobileReq = !!eventType;
-      const headline = isMobileReq
-        ? `New booking request for ${dateStr}${eventType ? ` · ${eventTypeLabel(eventType)}` : ''}.`
-        : `New booking request${venueName ? ` for ${venueName.trim()}` : ''}.`;
-      const smsLines = [
-        headline,
-        // Mobile already names the date in the headline → show just the time.
-        // Club/bar shows the full date · time under the venue headline.
-        isMobileReq
-          ? (timeStr !== '—' ? timeStr : null)
-          : `${dateStr}${timeStr !== '—' ? ` · ${timeStr}` : ''}`,
-        `View: ${SITE_URL}/booking-requests`,
-      ].filter(Boolean).join('\n');
+      let smsLines: string;
+      if (isMobileReq) {
+        // Mobile: headline names the date + event type, then just the time.
+        smsLines = [
+          `New booking request for ${dateStr}${eventType ? ` · ${eventTypeLabel(eventType)}` : ''}.`,
+          timeStr !== '—' ? timeStr : null,
+          `View: ${SITE_URL}/booking-requests`,
+        ].filter(Boolean).join('\n');
+      } else {
+        // Club/bar: labelled lines, with an abbreviated date (e.g. "Thu, Dec 31").
+        const shortDate = eventDate
+          ? new Date(`${eventDate}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' })
+          : '';
+        const timeLine = [shortDate, timeStr !== '—' ? timeStr : ''].filter(Boolean).join(' · ');
+        smsLines = [
+          'New booking request',
+          venueName ? `Venue: ${venueName.trim()}` : null,
+          timeLine ? `Time: ${timeLine}` : null,
+          `View: ${SITE_URL}/booking-requests`,
+        ].filter(Boolean).join('\n');
+      }
       smsPlan = {
         userId: body.djUserId as string,
         event: 'booking_request',
