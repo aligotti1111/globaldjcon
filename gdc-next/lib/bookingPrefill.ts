@@ -27,6 +27,14 @@ export interface BookingPrefill {
   email?: string;
   phone?: string;
   notes?: string;               // anything else the client mentioned
+  // Club/bar booking fields (mobile form ignores these; club form ignores the
+  // mobile-only ones above). A DJ profile is either mobile OR club, so the two
+  // sets never collide under the same slug key.
+  venueType?: string;           // 'bar' | 'club' | 'other'
+  venueTypeOther?: string;      // free text when venueType === 'other'
+  venueTypeOtherDesc?: string;  // description for an "other" venue
+  setType?: string;             // headliner / opener / etc.
+  equipment?: string;           // 'sound_system' | 'decks_only' | 'venue_provides'
   ts: number;                   // saved-at epoch ms (for TTL)
 }
 
