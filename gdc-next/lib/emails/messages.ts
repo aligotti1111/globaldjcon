@@ -233,7 +233,7 @@ export function buildBookingRequestBody(opts: {
   // Equipment — booker picks which gear the DJ supplies. Maps the stored
   // code to the same wording shown in the booking form.
   const equipmentLabel = ({
-    sound_system: 'DJ provides system + decks',
+    sound_system: 'DJ provides sound system + decks',
     decks_only: 'DJ provides decks',
     venue_provides: 'Venue provides all',
   } as Record<string, string>)[equipment || ''] || '';
@@ -400,7 +400,7 @@ export function buildBookingRequestConfirmationBody(opts: {
       ? `was ${currencySymbol(confCurrency)}${confOrigRate.toLocaleString()} — ${escHtml(confDiscLabel)} (−${currencySymbol(confCurrency)}${confDiscAmt.toLocaleString()})`
       : undefined;
   const confEquipmentBase = ({
-    sound_system: 'DJ provides system + decks',
+    sound_system: 'DJ provides sound system + decks',
     decks_only: 'DJ provides decks',
     venue_provides: 'Venue provides all',
   } as Record<string, string>)[equipment || ''] || '';
