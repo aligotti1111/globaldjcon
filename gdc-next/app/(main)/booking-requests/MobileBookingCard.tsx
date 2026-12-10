@@ -166,8 +166,11 @@ export default function MobileBookingCard(props: Props) {
           const amt = log[log.length - 2].amount;
           if (typeof amt === 'number' && !Number.isNaN(amt)) return amt;
         }
-        return (b.quoted_rate as number | null | undefined)
-          ?? (b.offer_amount as number | null | undefined) ?? null;
+        // Fallback order mirrors the counter email: the host's original offer,
+        // else the DJ's quote. On mobile there's only ONE DJ counter, so the log
+        // (if any) is short and this fallback is what usually applies.
+        return (b.offer_amount as number | null | undefined)
+          ?? (b.quoted_rate as number | null | undefined) ?? null;
       })()
     : null;
 
