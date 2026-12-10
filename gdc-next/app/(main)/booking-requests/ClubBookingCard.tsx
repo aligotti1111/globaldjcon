@@ -120,6 +120,19 @@ export default function ClubBookingCard(props: Props) {
   const hasCounter = !!b.counter_rate && !isApproved;
   const labelText = hasCounter ? 'New Offer' : '';
   const bigPriceVal = hasCounter ? b.counter_rate! : b.quoted_rate;
+  // The price this counter is responding to — the negotiation log's
+  // second-to-last amount, else the original quote/offer. Shown so the DJ/host
+  // sees what the number was before this counter.
+  const prevPrice = hasCounter
+    ? (() => {
+        const log = b.negotiation_log as Array<{ amount?: number }> | null | undefined;
+        if (log && log.length >= 2) {
+          const amt = log[log.length - 2].amount;
+          if (typeof amt === 'number' && !Number.isNaN(amt)) return amt;
+        }
+        return (b.quoted_rate as number | null | undefined) ?? (b.offer_amount as number | null | undefined) ?? null;
+      })()
+    : null;
 
   // ── Date + Venue + Equipment slot ──────────────────────────────
   const detailsSlot = (
@@ -278,9 +291,11 @@ export default function ClubBookingCard(props: Props) {
                 <div className={styles.bigPrice} style={{ color: 'var(--amber)' }}>
                   {sym}{Number(bigPriceVal).toLocaleString()} <span className={styles.priceSub}>{cur}</span>
                 </div>
-                <div className={styles.priceSub}>
-                  Initial Offer: <span>{sym}{Number(b.quoted_rate ?? b.offer_amount).toLocaleString()}</span>
-                </div>
+                {prevPrice != null && (
+                  <div className={styles.priceSub}>
+                    Previous price: <span style={{ textDecoration: 'line-through' }}>{sym}{Number(prevPrice).toLocaleString()}</span>
+                  </div>
+                )}
                 {/* Sales tax on the counter, when the DJ requires it — the
                     counter is a pre-tax number, so show tax + the true total. */}
                 {(() => {
