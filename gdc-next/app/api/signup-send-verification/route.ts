@@ -20,6 +20,7 @@ import { Resend } from 'resend';
 import { randomBytes } from 'crypto';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getLiveFreeSale } from '@/lib/siteSale';
+import { rateLimitOk, clientIp } from '@/lib/rateLimit';
 
 const TOKEN_TTL_HOURS = 24;
 const FROM = 'Global DJ Connect <info@globaldjconnect.com>';
@@ -82,6 +83,19 @@ export async function POST(request: Request) {
   const skipFreeGrant = body.skipFreeGrant === true;
   if (!email) {
     return NextResponse.json({ error: 'email is required' }, { status: 400 });
+  }
+
+  // Abuse caps: every call sends a real email (Resend cost + sender reputation),
+  // so limit both the source IP (flood) and the target address (inbox-bombing a
+  // victim with "verify your account" mail). Fail-open if the limiter is down.
+  const ip = clientIp(request);
+  const emailKey = (email || '').trim().toLowerCase();
+  if (!(await rateLimitOk(`signup-ip:${ip}`, 8, 900))          // 8 / 15 min per IP
+      || !(await rateLimitOk(`signup-email:${emailKey}`, 4, 3600))) { // 4 / hr per address
+    return NextResponse.json(
+      { error: 'Too many verification emails requested. Please wait a little while before trying again.' },
+      { status: 429 },
+    );
   }
 
   const admin = createAdminClient();
