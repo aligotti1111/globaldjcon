@@ -31,6 +31,7 @@ import {
   cookieName, makeCookieValue, readCookieCount,
 } from '@/lib/bookingBot';
 import { usableMethods, METHOD_TYPES, type PaymentMethod } from '@/lib/paymentMethods';
+import { rateLimitOk, clientIp } from '@/lib/rateLimit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -78,6 +79,13 @@ export async function POST(req: Request) {
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'Bad request.' }, { status: 400 }); }
   const slug = typeof body?.slug === 'string' ? body.slug.trim() : '';
   if (!slug) return NextResponse.json({ error: 'Missing profile.' }, { status: 400 });
+
+  // Abuse cap: this is a PUBLIC endpoint and every answered message costs an AI
+  // call, so cap how fast any one IP can hit it. 30 requests / 5 min is far
+  // above a real conversation but stops a script from running up the bill.
+  if (!(await rateLimitOk(`bot:${clientIp(req)}`, 30, 300))) {
+    return NextResponse.json({ error: 'Too many messages. Please wait a moment and try again.' }, { status: 429 });
+  }
 
   const admin = createAdminClient() as unknown as SupabaseClient;
   const q = UUID_RE.test(slug)
