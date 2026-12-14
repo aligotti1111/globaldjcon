@@ -1005,25 +1005,36 @@ export function buildBookingSteps(ctx: BuildStepsCtx): { steps: PipelineStep[]; 
       // Once the balance has been requested, a deposit no longer makes sense —
       // drop the "Request deposit" action from the Not-Required dropdown.
       const balanceRequested = payments.some((p) => p.kind === 'balance') || !!overrides.invoice;
+      // The balance is already SETTLED when a balance payment landed (paid /
+      // waived) or the DJ marked it complete by hand. With no deposit required
+      // and the balance fully paid there is nothing left to collect, so the
+      // deposit dropdown offers NO actions — just a note saying so. Previously
+      // it still showed "Payment options", inviting an action that can't apply.
+      const balanceSettled = payments.some((p) => p.kind === 'balance' && (p.status === 'paid' || p.status === 'waived'))
+        || !!overrides.invoice;
       steps.push({
         key: 'deposit', label: 'Deposit — not required for this booking',
         state: 'todo', icon: 'money', overridable: false, done: false,
         color: MUTED, caption: 'Not Required',
-        actions: blockedNoHost
-          ? (addHost ? [{ label: 'Add host details…', run: addHost as () => void }] : [])
-          : (canRequestDeposit && !balanceRequested)
-            ? [
-                { label: 'Request deposit', run: () => openRequest('deposit') },
-                { label: 'Payment options', run: () => setMethodsOpen(true) },
-              ]
-            : [{ label: 'Payment options', run: () => setMethodsOpen(true) }],
-        hint: blockedNoHost
-          ? 'Add host email and name to request a deposit.'
-          : balanceRequested
-            ? undefined
-            : !canRequestDeposit
-              ? 'Contract must be signed to request a deposit.'
-              : undefined,
+        actions: balanceSettled
+          ? []
+          : blockedNoHost
+            ? (addHost ? [{ label: 'Add host details…', run: addHost as () => void }] : [])
+            : (canRequestDeposit && !balanceRequested)
+              ? [
+                  { label: 'Request deposit', run: () => openRequest('deposit') },
+                  { label: 'Payment options', run: () => setMethodsOpen(true) },
+                ]
+              : [{ label: 'Payment options', run: () => setMethodsOpen(true) }],
+        hint: balanceSettled
+          ? 'Balance paid in full — no deposit needed.'
+          : blockedNoHost
+            ? 'Add host email and name to request a deposit.'
+            : balanceRequested
+              ? undefined
+              : !canRequestDeposit
+                ? 'Contract must be signed to request a deposit.'
+                : undefined,
       });
     }
 
