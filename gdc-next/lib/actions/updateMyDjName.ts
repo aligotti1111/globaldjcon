@@ -17,6 +17,9 @@ export interface UpdateMyDjNameResult {
 export async function updateMyDjNameAction(input: {
   newName: string;
   currentPassword: string;
+  // Cloudflare Turnstile token. Required once Supabase's account-wide bot
+  // protection is enabled, because the re-auth below hits signInWithPassword.
+  captchaToken?: string;
 }): Promise<UpdateMyDjNameResult> {
   const newName = (input.newName || '').trim();
   if (!newName) {
@@ -42,6 +45,7 @@ export async function updateMyDjNameAction(input: {
   const { error: authErr } = await supabase.auth.signInWithPassword({
     email: user.email,
     password: input.currentPassword,
+    options: { captchaToken: input.captchaToken },
   });
   if (authErr) {
     return { success: false, error: 'Current password is incorrect.' };
