@@ -17,6 +17,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
+import { Turnstile, type TurnstileHandle } from '@/components/Turnstile';
 import styles from './accountSettings.module.css';
 import { COUNTRIES, makeSlug, searchAddresses, type AddressSuggestion } from './helpers';
 import { updateMyEmailAction } from '@/lib/actions/updateMyEmail';
@@ -144,6 +145,10 @@ export default function AccountSettingsClient({
   // Save button until there's something to save.
   const emailChanged =
     newEmail.trim().toLowerCase() !== currentEmail.trim().toLowerCase();
+
+  // Turnstile token for Supabase's account-wide bot protection. Re-auth for
+  // email/password changes hits signInWithPassword, so it needs a token too.
+  const turnstile = useRef<TurnstileHandle>(null);
 
   // ── Password ─────────────────────────────────────────────────────
   const [currentPw, setCurrentPw] = useState('');
@@ -355,10 +360,13 @@ export default function AccountSettingsClient({
       // Server action handles re-auth + admin-side email update with
       // email_confirm: true. No verification email is sent — change is
       // immediate.
+      const captchaToken = await turnstile.current?.getToken();
       const result = await updateMyEmailAction({
         newEmail: trimmed,
         currentPassword: confirmPwForEmail,
+        captchaToken,
       });
+      turnstile.current?.reset();
       if (!result.success) {
         throw new Error(result.error || 'Email update failed');
       }
@@ -396,10 +404,13 @@ export default function AccountSettingsClient({
     setPwSaving(true);
     try {
       const supabase = createClient();
+      const captchaToken = await turnstile.current?.getToken();
       const { error: authErr } = await supabase.auth.signInWithPassword({
         email: currentEmail,
         password: currentPw,
+        options: { captchaToken },
       });
+      turnstile.current?.reset();
       if (authErr) throw new Error('Current password is incorrect.');
       const { error } = await supabase.auth.updateUser({ password: newPw });
       if (error) throw error;
@@ -550,6 +561,10 @@ export default function AccountSettingsClient({
 
   return (
     <div className={styles.pageWrap}>
+      {/* Invisible bot check, mounted once — re-auth for email/password changes
+          needs a Turnstile token under Supabase's account-wide protection. */}
+      <Turnstile ref={turnstile} />
+
       <div className={styles.pageHeader}>
         <h1>Account Settings</h1>
         <p>Manage your account, profile, and security.</p>
