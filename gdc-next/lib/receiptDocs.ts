@@ -353,6 +353,10 @@ export async function buildBookingDocAttachment(
       ov.paidToDate !== undefined || ov.headlineAmount !== undefined
     );
     const itemizePricing = isReceipt && !args.overtime && !ovEditsAmounts && !isClub && pricingReconciles;
+    // Both the normal balance receipt AND the overtime receipt show the itemized
+    // cost (package + add-ons as price lines), so DETAILS must drop the add-ons
+    // line in either case to avoid printing each add-on twice.
+    const itemizeCost = itemizePricing || (isReceipt && !!args.overtime && !isClub && pricingReconciles);
     const discountAmount = round2(Number(b.discount_amount ?? 0));
     const discountLabel = (b.discount_label || '').trim();
     // Build the card-style cost breakdown (everything above the payment lines):
@@ -464,7 +468,7 @@ export async function buildBookingDocAttachment(
       // what the price covers, not an extra money line.
       // When the money table itemizes add-ons as their own price lines (card
       // layout), don't also list them here — that would print each add-on twice.
-      const docAddons = itemizePricing ? [] : parseBookingAddons(b.addons);
+      const docAddons = itemizeCost ? [] : parseBookingAddons(b.addons);
       if (docAddons.length > 0) {
         details.push({
           label: 'Add-ons',
@@ -544,7 +548,11 @@ export async function buildBookingDocAttachment(
         }
         const showTax = taxShown > 0.005 && baseShown > 0.005
           && Math.abs(round2(baseShown + taxShown) - totalShown) < 0.02;
-        if (showTax) {
+        if (!isClub && pricingReconciles) {
+          // Itemized card layout (Package price → Add-ons → Tax → Total Event
+          // Cost → savings), matching the balance receipt — then the overtime.
+          lines.push(...costBreakdownLines());
+        } else if (showTax) {
           lines.push({ label: 'Event Total', amount: baseShown, emphasis: 'muted' });
           lines.push({ label: 'Tax', amount: taxShown, emphasis: 'muted' });
           lines.push({ label: 'Total Cost', amount: totalShown, emphasis: 'bold' });
