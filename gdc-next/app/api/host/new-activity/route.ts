@@ -121,16 +121,20 @@ export async function GET() {
   if (ids.length > 0) {
     const admin = createAdminClient() as unknown as SupabaseClient;
     const [{ data: pay }, { data: planners }, { data: riders }, { data: gls }] = await Promise.all([
-      admin.from('booking_payments').select('id, booking_id, kind, marked_sent_at, status, confirmed_at, manual_reminder_sends').in('booking_id', ids),
+      admin.from('booking_payments').select('id, booking_id, kind, requested_at, marked_sent_at, status, confirmed_at, manual_reminder_sends').in('booking_id', ids),
       admin.from('booking_planners').select('id, booking_id, last_reminder_at').in('booking_id', ids),
       admin.from('booking_riders').select('id, booking_id, sent_at').in('booking_id', ids),
       admin.from('booking_guestlists').select('id, booking_id, sent_at').in('booking_id', ids),
     ]);
-    for (const p of ((pay as { id: string; booking_id: string; kind: string | null; marked_sent_at: string | null; status: string | null; confirmed_at: string | null; manual_reminder_sends: unknown }[] | null) || [])) {
+    for (const p of ((pay as { id: string; booking_id: string; kind: string | null; requested_at: string | null; marked_sent_at: string | null; status: string | null; confirmed_at: string | null; manual_reminder_sends: unknown }[] | null) || [])) {
       const isDeposit = p.kind === 'deposit';
       (isDeposit ? depositPayId : balancePayId)[p.booking_id] = p.id;
-      // The request going out.
-      note(p.booking_id, p.marked_sent_at, isDeposit ? 'deposit_request' : 'balance_request');
+      // The DJ's request going out → notify the host immediately. This fires on
+      // requested_at (set the instant the DJ requests the payment), NOT
+      // marked_sent_at — that column is only set later by the HOST's own "I've
+      // sent it / pay at event" action, so keying off it meant the "payment
+      // requested" alert never appeared until the host had already acted on it.
+      note(p.booking_id, p.requested_at || p.marked_sent_at, isDeposit ? 'deposit_request' : 'balance_request');
       // A manual payment reminder the DJ sent — surface the most recent one.
       const sends = Array.isArray(p.manual_reminder_sends) ? (p.manual_reminder_sends as unknown[]) : [];
       const lastReminder = sends
