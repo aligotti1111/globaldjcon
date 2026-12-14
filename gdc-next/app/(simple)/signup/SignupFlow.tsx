@@ -23,6 +23,7 @@ import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
+import { Turnstile, type TurnstileHandle } from '@/components/Turnstile';
 import {
   COUNTRIES,
   TRAVEL_DISTANCES,
@@ -600,6 +601,8 @@ function DjForm({ onBack, onSwitchType, onSuccess, initialDjType, initialPlan = 
   initialBilling?: 'monthly' | 'yearly';
 }) {
   const supabase = createClient();
+  // Turnstile token for Supabase's account-wide bot protection (sign-up).
+  const turnstile = useRef<TurnstileHandle>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [djType, setDjType] = useState<DjType | null>(initialDjType ?? null);
@@ -741,11 +744,13 @@ function DjForm({ onBack, onSwitchType, onSuccess, initialDjType, initialPlan = 
         if (dupe instanceof Error && /already exists/i.test(dupe.message)) throw dupe;
       }
 
+      const captchaToken = await turnstile.current?.getToken();
       const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
         email: emailLower,
         password,
         options: {
           emailRedirectTo: `${window.location.origin}/account-settings?emailverified=1`,
+          captchaToken,
           data: {
             role: 'dj',
             name,
@@ -759,6 +764,7 @@ function DjForm({ onBack, onSwitchType, onSuccess, initialDjType, initialPlan = 
           },
         },
       });
+      turnstile.current?.reset();
 
       if (signUpError) {
         if (/already registered|already been registered|User already/i.test(signUpError.message)) {
@@ -1119,6 +1125,9 @@ function DjForm({ onBack, onSwitchType, onSuccess, initialDjType, initialPlan = 
         error={consentError}
       />
 
+      {/* Invisible bot check (Supabase account-wide protection). */}
+      <Turnstile ref={turnstile} />
+
       <button type="submit" className={styles.submitBtn} disabled={submitting}>
         {submitting ? 'Creating Account...' : 'Create DJ Account'}
       </button>
@@ -1298,6 +1307,8 @@ function VenueForm({ onBack, onSwitchType, onSuccess }: {
   onSuccess: (info: SuccessInfo) => void;
 }) {
   const supabase = createClient();
+  // Turnstile token for Supabase's account-wide bot protection (sign-up).
+  const turnstile = useRef<TurnstileHandle>(null);
   const [venueName, setVenueName] = useState('');
   const [slug, setSlug] = useState('');
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
@@ -1370,11 +1381,13 @@ function VenueForm({ onBack, onSwitchType, onSuccess }: {
         if (dupe instanceof Error && /already exists/i.test(dupe.message)) throw dupe;
       }
 
+      const captchaToken = await turnstile.current?.getToken();
       const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
         email: emailLower,
         password,
         options: {
           emailRedirectTo: `${window.location.origin}/account-settings?emailverified=1`,
+          captchaToken,
           data: {
             role: 'venue',
             name: venueName,
@@ -1387,6 +1400,7 @@ function VenueForm({ onBack, onSwitchType, onSuccess }: {
           },
         },
       });
+      turnstile.current?.reset();
       if (signUpError) {
         if (/already registered|already been registered|User already/i.test(signUpError.message)) {
           throw new Error('An account with this email already exists. Please log in instead.');
@@ -1500,6 +1514,9 @@ function VenueForm({ onBack, onSwitchType, onSuccess }: {
           required
         />
       </div>
+
+      {/* Invisible bot check (Supabase account-wide protection). */}
+      <Turnstile ref={turnstile} />
 
       <button type="submit" className={styles.submitBtn} disabled={submitting}>
         {submitting ? 'Creating Account...' : 'Create Venue Account'}
