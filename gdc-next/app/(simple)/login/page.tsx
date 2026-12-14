@@ -24,11 +24,12 @@
 // The form is wrapped in Suspense because useSearchParams() requires it
 // in Next.js 15's App Router for client components.
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/components/AuthProvider';
+import { Turnstile, type TurnstileHandle } from '@/components/Turnstile';
 import styles from './login.module.css';
 
 // Hardcoded admin credentials match vanilla login.html exactly.
@@ -70,6 +71,8 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const { user, loading: authLoading } = useAuth();
   const supabase = createClient();
+  // Turnstile token for Supabase's account-wide bot protection (sign-in + OTP).
+  const turnstile = useRef<TurnstileHandle>(null);
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -243,12 +246,14 @@ function LoginForm() {
     setSubmitting(true);
     try {
       const raw = identifier.trim();
+      const captchaToken = await turnstile.current?.getToken();
       // shouldCreateUser:false is the safety catch — even if the lookup were
       // wrong, Supabase must never mint a new account from this screen.
       const payload = found.kind === 'email'
-        ? { email: raw.toLowerCase(), options: { shouldCreateUser: false } }
-        : { phone: toE164(raw) as string, options: { shouldCreateUser: false } };
+        ? { email: raw.toLowerCase(), options: { shouldCreateUser: false, captchaToken } }
+        : { phone: toE164(raw) as string, options: { shouldCreateUser: false, captchaToken } };
       const { error: otpErr } = await supabase.auth.signInWithOtp(payload);
+      turnstile.current?.reset();
       if (otpErr) throw otpErr;
       setStep('code');
       // 60, NOT 30. Supabase refuses a second code inside 60 seconds of the
@@ -274,10 +279,13 @@ function LoginForm() {
     setSubmitting(true);
     const trimmedEmail = identifier.toLowerCase().trim();
     try {
+      const captchaToken = await turnstile.current?.getToken();
       const { data, error: authError } = await supabase.auth.signInWithPassword({
         email: trimmedEmail,
         password,
+        options: { captchaToken },
       });
+      turnstile.current?.reset();
       if (authError) {
         if (/invalid login credentials/i.test(authError.message)) {
           throw new Error('Invalid email or password.');
@@ -355,6 +363,10 @@ function LoginForm() {
 
         {error && <div className={`${styles.alert} ${styles.alertError}`}>{error}</div>}
         {success && <div className={`${styles.alert} ${styles.alertSuccess}`}>{success}</div>}
+
+        {/* Invisible bot check (Supabase account-wide protection). Mounted once
+            here so it's armed for whichever step submits. */}
+        <Turnstile ref={turnstile} />
 
         {/* ── STEP 1 — who are you ─────────────────────────────────── */}
         {step === 'identify' && (
