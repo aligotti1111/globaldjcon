@@ -340,13 +340,20 @@ export async function POST(req: Request) {
           // route's balance-receipt logic).
           const pdb = admin as unknown as import('@supabase/supabase-js').SupabaseClient;
           const { data: kindRows } = await pdb
-            .from('booking_payments').select('kind, amount_paid').eq('booking_id', bookingId);
-          const rows2 = (kindRows as { kind?: string; amount_paid?: number }[] | null) || [];
-          const depPaid = round2(rows2.filter((r) => r.kind === 'deposit').reduce((s, r) => s + Number(r.amount_paid || 0), 0));
-          const balPaid = round2(rows2.filter((r) => r.kind === 'balance').reduce((s, r) => s + Number(r.amount_paid || 0), 0));
-          let received = balPaid > 0 ? balPaid : round2(Math.max(0, agreed - depPaid));
+            .from('booking_payments').select('kind, amount, amount_paid').eq('booking_id', bookingId);
+          const rows2 = (kindRows as { kind?: string; amount?: number; amount_paid?: number }[] | null) || [];
+          const depRows = rows2.filter((r) => r.kind === 'deposit');
+          const depPaidLedger = round2(depRows.reduce((s, r) => s + Number(r.amount_paid || 0), 0));
+          const depRequested = round2(depRows.reduce((s, r) => s + Number(r.amount || 0), 0));
+          const depFieldPartial = (Number(bk.deposit_amount || 0) > 0 && Number(bk.deposit_amount) < agreed - 0.005)
+            ? round2(Number(bk.deposit_amount)) : 0;
+          // Deposit from the deposit ROW first (amount_paid, else requested),
+          // then a genuine-partial deposit_amount — never the full total.
+          let depositPortion = depPaidLedger > 0 ? depPaidLedger : (depRequested > 0 ? depRequested : depFieldPartial);
+          if (depositPortion >= agreed - 0.005) depositPortion = 0;
+          let received = round2(Math.max(0, agreed - depositPortion));
           if (!(received > 0)) received = round2(agreed);
-          const paidToDate = round2(Math.max(agreed, depPaid + balPaid));
+          const paidToDate = round2(agreed);
           const receiptAtt = await buildBookingDocAttachment(admin, {
             docKind: 'receipt', bookingId, djId: bk.dj_id, currency: cur,
             paymentKind: 'balance', receivedNow: received, method: method || null, paidToDate, clientEmail: to,
