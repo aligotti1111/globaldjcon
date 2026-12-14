@@ -34,6 +34,11 @@ export interface DocMoneyLine {
   /** Draw a divider + extra gap ABOVE this row, to break the totals off from
    *  the "due now" ask beneath them. */
   ruleAbove?: boolean;
+  /** Special layout rows that carry no amount column:
+   *   'header'  → a small uppercase muted section label (e.g. "ADD-ONS").
+   *   'savings' → a centred accent-coloured promo line (e.g. the "You saved …"
+   *               note under the total), matching the on-site pricing card. */
+  kind?: 'header' | 'savings';
 }
 
 export interface ReceiptDocOptions {
@@ -407,6 +412,23 @@ export async function buildDocumentPdf(opts: ReceiptDocOptions): Promise<Uint8Ar
       y -= 6;
       page.drawLine({ start: { x: MARGIN, y }, end: { x: rightX, y }, thickness: 1, color: LINE });
       y -= 14;
+    }
+    // Section header — a small uppercase muted label with no amount column
+    // (e.g. "ADD-ONS"), mirroring the on-site pricing card.
+    if (row.kind === 'header') {
+      y -= 2;
+      drawL(row.label.toUpperCase(), MARGIN, y, 8.5, bold, MUTED);
+      y -= 16;
+      continue;
+    }
+    // Savings note — centred, accent-coloured, no amount column (e.g.
+    // "Site Promotion: 5% OFF · You saved $65.00").
+    if (row.kind === 'savings') {
+      const t = row.label;
+      const w = bold.widthOfTextAtSize(t, 9.5);
+      page.drawText(t, { x: MARGIN + (rightX - MARGIN - w) / 2, y, size: 9.5, font: bold, color: accent });
+      y -= 20;
+      continue;
     }
     const font = row.emphasis === 'bold' ? bold : reg;
     const color = row.emphasis === 'muted' ? MUTED : INK;
