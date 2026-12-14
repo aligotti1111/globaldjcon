@@ -162,6 +162,11 @@ interface BookingDocRow {
   tax_amount: number | null;
   total_with_tax: number | null;
   deposit_amount: number | null;
+  // Promo / site-sale discount applied to this booking. Shown on the receipt as
+  // an informational "You saved …" note, exactly like the on-site pricing card —
+  // the stored total is already post-discount, so this is never re-subtracted.
+  discount_amount: number | null;
+  discount_label: string | null;
   status_overrides: Record<string, boolean> | null;
   requester_name: string | null;
   requester_id: string | null;
@@ -264,7 +269,7 @@ export async function buildBookingDocAttachment(
   try {
     const { data: bData } = await admin
       .from('bookings')
-      .select('dj_type, event_type, event_date, venue_name, venue_type, venue_type_desc, currency, start_time, end_time, cocktail_needed, cocktail_start_time, cocktail_same_room, ceremony_needed, ceremony_start_time, ceremony_same_room, package_title, package_details, set_type, equipment, quoted_rate, counter_rate, offer_amount, tax_pct, tax_amount, total_with_tax, deposit_amount, status_overrides, requester_name, requester_id, host_email, receipt_overrides, addons')
+      .select('dj_type, event_type, event_date, venue_name, venue_type, venue_type_desc, currency, start_time, end_time, cocktail_needed, cocktail_start_time, cocktail_same_room, ceremony_needed, ceremony_start_time, ceremony_same_room, package_title, package_details, set_type, equipment, quoted_rate, counter_rate, offer_amount, tax_pct, tax_amount, total_with_tax, deposit_amount, discount_amount, discount_label, status_overrides, requester_name, requester_id, host_email, receipt_overrides, addons')
       .eq('id', args.bookingId)
       .maybeSingle();
     const b = bData as BookingDocRow | null;
@@ -310,6 +315,62 @@ export async function buildBookingDocAttachment(
       (v !== undefined && v !== null) ? (String(v).trim() || null) : fallback;
     const ovNum = (v: number | null | undefined, fallback: number): number =>
       (v !== undefined && v !== null && Number.isFinite(Number(v))) ? Number(v) : fallback;
+
+    // ── Money figures (computed early so the DETAILS block can decide whether to
+    // itemize add-ons as price lines instead of listing them as plain text). ──
+    const tax = round2(Number(b.tax_amount ?? 0));
+    const taxPct = Number(b.tax_pct ?? 0);
+    // Pre-tax services figure. quoted_rate alone goes stale after a counter (the
+    // agreed price lives on counter_rate), which collapses the tax line and
+    // under/over-states the subtotal. Prefer the frozen total minus tax when a
+    // snapshot exists; otherwise fall back through counter → quoted → offer.
+    const snapTotal = b.total_with_tax != null ? round2(Number(b.total_with_tax)) : null;
+    const services = snapTotal != null
+      ? round2(snapTotal - tax)
+      : round2(Number(b.counter_rate ?? b.quoted_rate ?? b.offer_amount ?? 0));
+    const total = snapTotal != null ? snapTotal : round2(services + tax);
+    const paidToDate = round2(Number(args.paidToDate ?? 0));
+
+    // Itemized-pricing inputs — the receipt mirrors the on-site pricing card:
+    // Package price, each add-on, Tax (pct), Total Event Cost, then the promo
+    // "You saved …" note. The pre-tax services figure already includes the
+    // add-on prices, so the package base is services minus the add-ons total.
+    // Only for MOBILE receipts (club/bar pricing reads differently) and only
+    // when the split reconciles to the stored total and the DJ hasn't edited the
+    // figures verbatim (a receipt override snapshot).
+    const pricingAddons = isClub ? [] : parseBookingAddons(b.addons);
+    const addonsTotal = round2(pricingAddons.reduce((s, a) => s + (Number(a.price) || 0), 0));
+    const packageBase = round2(services - addonsTotal);
+    const pricingReconciles =
+      packageBase > -0.005 && Math.abs(round2(packageBase + addonsTotal + tax) - total) < 0.02;
+    const itemizePricing = isReceipt && !args.overtime && !ov && !isClub && pricingReconciles;
+    const discountAmount = round2(Number(b.discount_amount ?? 0));
+    const discountLabel = (b.discount_label || '').trim();
+    // Build the card-style cost breakdown (everything above the payment lines):
+    // Package price → Add-ons → Tax → Total Event Cost → optional savings note.
+    const costBreakdownLines = (): DocMoneyLine[] => {
+      const out: DocMoneyLine[] = [];
+      out.push({ label: 'Package price', amount: packageBase });
+      if (pricingAddons.length) {
+        out.push({ label: 'Add-ons', amount: 0, kind: 'header' });
+        for (const a of pricingAddons) {
+          out.push({ label: a.title, amount: round2(Number(a.price) || 0), emphasis: 'muted' });
+        }
+      }
+      if (tax > 0.005) {
+        out.push({ label: taxPct > 0.0001 ? `Tax (${taxPct}%)` : 'Tax', amount: tax, emphasis: 'muted' });
+      }
+      out.push({ label: 'Total Event Cost', amount: total, emphasis: 'bold' });
+      if (discountAmount > 0.005) {
+        let saved: string;
+        try {
+          saved = new Intl.NumberFormat('en-US', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(discountAmount);
+        } catch { saved = `$${discountAmount.toFixed(2)}`; }
+        const note = discountLabel ? `${discountLabel} · You saved ${saved}` : `You saved ${saved}`;
+        out.push({ label: note, amount: 0, kind: 'savings' });
+      }
+      return out;
+    };
 
     // Business address line. The Receipt-tab override (receipt_address) wins:
     //   non-null  -> use it exactly ('' means the DJ chose to show NO address)
@@ -392,7 +453,9 @@ export async function buildBookingDocAttachment(
       // blank line separating them from the package details above. Their prices
       // are already inside the quoted_rate / Event Total, so this is a record of
       // what the price covers, not an extra money line.
-      const docAddons = parseBookingAddons(b.addons);
+      // When the money table itemizes add-ons as their own price lines (card
+      // layout), don't also list them here — that would print each add-on twice.
+      const docAddons = itemizePricing ? [] : parseBookingAddons(b.addons);
       if (docAddons.length > 0) {
         details.push({
           label: 'Add-ons',
@@ -416,18 +479,8 @@ export async function buildBookingDocAttachment(
     }
 
     // ── Money lines + headline ──
-    const tax = round2(Number(b.tax_amount ?? 0));
-    const taxPct = Number(b.tax_pct ?? 0);
-    // Pre-tax services figure. quoted_rate alone goes stale after a counter
-    // (the agreed price lives on counter_rate), which collapses the tax line and
-    // under/over-states the subtotal. Prefer the frozen total minus tax when a
-    // snapshot exists; otherwise fall back through counter → quoted → offer.
-    const snapTotal = b.total_with_tax != null ? round2(Number(b.total_with_tax)) : null;
-    const services = snapTotal != null
-      ? round2(snapTotal - tax)
-      : round2(Number(b.counter_rate ?? b.quoted_rate ?? b.offer_amount ?? 0));
-    const total = snapTotal != null ? snapTotal : round2(services + tax);
-    const paidToDate = round2(Number(args.paidToDate ?? 0));
+    // (tax / services / total / paidToDate are computed earlier so the DETAILS
+    // block could decide whether to itemize add-ons as price lines.)
     const lines: DocMoneyLine[] = [];
     let headline: { label: string; amount: number; hideAmount?: boolean };
     let acceptedMethods: { label: string; hex?: string | null }[] | undefined;
@@ -566,9 +619,17 @@ export async function buildBookingDocAttachment(
         // in bold, a rule, then the remaining balance; the headline box is the
         // deposit itself (DEPOSIT RECEIVED $X).
         const remainingDep = round2(Math.max(0, totalShown - paidShown));
-        lines.push({ label: 'Event Total (incl. tax)', amount: totalShown });
-        lines.push({ label: receivedLabel, amount: received, emphasis: 'bold' });
-        lines.push({ label: 'Remaining balance', amount: remainingDep, emphasis: 'muted', ruleAbove: true });
+        if (itemizePricing) {
+          // Card-style cost breakdown (Package price → Add-ons → Tax → Total),
+          // then the deposit received and the remaining balance.
+          lines.push(...costBreakdownLines());
+          lines.push({ label: receivedLabel, amount: received, emphasis: 'bold', ruleAbove: true });
+          lines.push({ label: 'Remaining balance', amount: remainingDep, emphasis: 'muted' });
+        } else {
+          lines.push({ label: 'Event Total (incl. tax)', amount: totalShown });
+          lines.push({ label: receivedLabel, amount: received, emphasis: 'bold' });
+          lines.push({ label: 'Remaining balance', amount: remainingDep, emphasis: 'muted', ruleAbove: true });
+        }
         headline = applyHeadline({ label: 'Deposit Received', amount: received, hideAmount: false });
       } else {
         // Balance / other receipt — ALWAYS the full breakdown: event price + tax
@@ -593,7 +654,12 @@ export async function buildBookingDocAttachment(
         // base + tax reconcile to the total; otherwise a single total line.
         const showTax = taxShown > 0.005 && baseShown > 0.005
           && Math.abs(round2(baseShown + taxShown) - totalShown) < 0.02;
-        if (showTax) {
+        if (itemizePricing) {
+          // Card-style cost breakdown: Package price → Add-ons → Tax → Total
+          // Event Cost → optional savings note (the deposit/balance received
+          // lines are appended just below).
+          lines.push(...costBreakdownLines());
+        } else if (showTax) {
           lines.push({ label: 'Event Total', amount: baseShown, emphasis: 'muted' });
           lines.push({ label: 'Tax', amount: taxShown, emphasis: 'muted' });
           lines.push({ label: 'Total Cost', amount: totalShown, emphasis: 'bold' });
