@@ -145,6 +145,24 @@ export async function POST(req: Request) {
         return NextResponse.json({ connected: false, ready: false });
       }
 
+      // PERSIST THE MERCHANT ID FIRST, before we phone PayPal for readiness.
+      // On a first connect the id only exists in the return URL (passed as
+      // body.merchantId); if the status read below throws or returns non-OK we
+      // return early WITHOUT reaching the write at the end — and the settings
+      // page has already stripped the id from the URL, so it would be lost and
+      // the DJ would look "not connected" despite having just linked PayPal.
+      // Saving it here (leaving paypal_connect_ready untouched — a later status
+      // read flips it true) makes the link stick even if PayPal has a bad
+      // moment. Best effort: a failure here just falls through to the read.
+      if (merchantId !== row.paypal_merchant_id) {
+        try {
+          await withDeadline(
+            admin.from('users').update({ paypal_merchant_id: merchantId } as unknown as never).eq('id', user.id),
+            'Database write (merchant id)',
+          );
+        } catch { /* non-fatal — the status read below may still persist it */ }
+      }
+
       let res;
       try {
         res = await withDeadline(
