@@ -27,6 +27,9 @@ export interface UpdateMyEmailResult {
 export async function updateMyEmailAction(input: {
   newEmail: string;
   currentPassword: string;
+  // Cloudflare Turnstile token. Required once Supabase's account-wide bot
+  // protection is enabled, because the re-auth below hits signInWithPassword.
+  captchaToken?: string;
 }): Promise<UpdateMyEmailResult> {
   const newEmail = input.newEmail.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
@@ -49,6 +52,7 @@ export async function updateMyEmailAction(input: {
   const { error: authErr } = await supabase.auth.signInWithPassword({
     email: user.email,
     password: input.currentPassword,
+    options: { captchaToken: input.captchaToken },
   });
   if (authErr) {
     return { success: false, error: 'Current password is incorrect.' };
