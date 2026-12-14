@@ -58,9 +58,9 @@ export async function GET(req: NextRequest) {
   };
   const { data: payData } = await payDb
     .from('booking_payments')
-    .select('kind, status, amount_paid')
+    .select('kind, status, amount, amount_paid')
     .eq('booking_id', bookingId);
-  const pays = ((payData as { kind: string; status: string; amount_paid: number | null }[] | null) || []);
+  const pays = ((payData as { kind: string; status: string; amount?: number | null; amount_paid: number | null }[] | null) || []);
   const settled = (s: string) => s === 'paid' || s === 'waived';
   // The DJ may have marked this stage complete manually (paid in full in cash)
   // via status_overrides, with no payment row — honor that too.
@@ -84,10 +84,22 @@ export async function GET(req: NextRequest) {
     received = b.deposit_amount != null ? Number(b.deposit_amount) : round2(agreed);
     paidToDate = round2(paidSoFar > 0 ? paidSoFar : received);
   } else {
-    // Balance received = the total minus whatever actually landed already
-    // (deposit payments). If the deposit was skipped, nothing was paid first,
-    // so the balance receipt is the FULL amount — not total-minus-deposit-snapshot.
-    received = round2(Math.max(0, agreed - paidSoFar));
+    // Balance received = agreed total minus the deposit ACTUALLY collected. The
+    // deposit counts only if it was really paid (ledger amount_paid) or
+    // hand-marked collected (status_overrides.deposit) and NOT skipped — a
+    // skipped or merely-requested deposit shows nothing, so the balance receipt
+    // is the full amount. (Mirrors balanceReceivedAmount in the payments route.)
+    const depPaidLedger = round2(pays.filter((p) => p.kind === 'deposit').reduce((s, p) => s + Number(p.amount_paid || 0), 0));
+    const depRequested = round2(pays.filter((p) => p.kind === 'deposit').reduce((s, p) => s + Number(p.amount || 0), 0));
+    const depField = (Number(b.deposit_amount || 0) > 0 && Number(b.deposit_amount) < agreed - 0.005) ? round2(Number(b.deposit_amount)) : 0;
+    const depositSkipped = overrides.deposit_skipped === true;
+    const depositMarkedPaid = overrides.deposit === true;
+    let depositPortion = 0;
+    if (depPaidLedger > 0) depositPortion = depPaidLedger;
+    else if (depositMarkedPaid && !depositSkipped) depositPortion = depRequested > 0 ? depRequested : depField;
+    if (depositPortion >= agreed - 0.005) depositPortion = 0;
+    received = round2(Math.max(0, agreed - depositPortion));
+    if (!(received > 0)) received = round2(agreed);
     paidToDate = round2(agreed);
   }
 
