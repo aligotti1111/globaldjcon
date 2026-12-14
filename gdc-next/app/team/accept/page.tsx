@@ -7,8 +7,9 @@
 // if new), they enter it, and their membership activates. Someone who already
 // has an account gets the same code flow — it simply signs them in. If they're
 // already signed in with the invited email, it activates immediately.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { Turnstile, type TurnstileHandle } from '@/components/Turnstile';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,6 +25,8 @@ export default function TeamAcceptPage() {
   const [code, setCode] = useState('');
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
+  // Turnstile token for Supabase's account-wide bot protection (OTP send).
+  const turnstile = useRef<TurnstileHandle>(null);
 
   const neon = 'var(--neon,#00e0a4)';
 
@@ -71,6 +74,7 @@ export default function TeamAcceptPage() {
 
   async function sendCode() {
     setErr(''); setStage('working'); setMsg('Sending your code…');
+    const captchaToken = await turnstile.current?.getToken();
     const { error } = await supabase.auth.signInWithOtp({
       email: email.toLowerCase(),
       // NOTE: do NOT pass role metadata here. The on_auth_user_created trigger
@@ -78,8 +82,9 @@ export default function TeamAcceptPage() {
       // constraint that doesn't include 'teammate' the whole signup rolls back
       // and no code is sent. Let the trigger use its default; the accept route
       // normalizes the role afterward.
-      options: { shouldCreateUser: true },
+      options: { shouldCreateUser: true, captchaToken },
     });
+    turnstile.current?.reset();
     if (error) { setErr(errText(error, 'Could not send the code. You may be sending too many — wait a minute and try again.')); setStage('ready'); return; }
     setMsg(''); setStage('code');
   }
@@ -120,6 +125,8 @@ export default function TeamAcceptPage() {
               We'll send a 6-digit code to <strong>{email}</strong> to set up your login — no password needed.
             </p>
             {err && <p style={{ color: '#ff8f8f', marginTop: '.7rem' }}>{errText(err, 'Something went wrong.')}</p>}
+            {/* Invisible bot check (Supabase account-wide protection). */}
+            <Turnstile ref={turnstile} />
             <button style={btn} disabled={stage === 'working'} onClick={sendCode}>
               {stage === 'working' ? (msg || 'Working…') : 'Send my code'}
             </button>
@@ -135,6 +142,8 @@ export default function TeamAcceptPage() {
               value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               onKeyDown={(e) => { if (e.key === 'Enter') verify(); }} autoFocus />
             {err && <p style={{ color: '#ff8f8f', marginTop: '.7rem' }}>{errText(err, 'Something went wrong.')}</p>}
+            {/* Kept mounted so "Resend code" still has a fresh Turnstile token. */}
+            <Turnstile ref={turnstile} />
             <button style={btn} onClick={verify}>Join the team</button>
             <button onClick={sendCode} style={{ marginTop: '.8rem', background: 'none', border: 'none', color: 'rgba(255,255,255,.6)', cursor: 'pointer', textDecoration: 'underline', fontSize: '.85rem' }}>
               Resend code
