@@ -811,11 +811,25 @@ ${payBlocks}
       received = dep > 0 ? dep : (paidSoFar > 0 ? paidSoFar : round2(agreed));
       paidToDate = round2(paidSoFar > 0 ? paidSoFar : received);
     } else {
-      received = round2(Math.max(0, agreed - paidSoFar));
-      // Balance marked paid with nothing left outstanding (already collected, or
-      // hand-marked paid): receipt it as paid in full rather than refusing.
+      // Balance receipt: split the ledger BY KIND so the receipt shows the real
+      // deposit already collected and the balance that just settled it — never
+      // lumping the whole total under one line. `received` is what THIS balance
+      // receipt is about (the balance collected); paidToDate is everything, so
+      // receiptDocs derives the deposit line as paidToDate − received.
+      const { data: kindRows } = await db
+        .from('booking_payments')
+        .select('kind, amount_paid')
+        .eq('booking_id', bookingId);
+      const rows2 = (kindRows as { kind?: string; amount_paid?: number }[] | null) || [];
+      const depPaid = round2(rows2.filter((r) => r.kind === 'deposit').reduce((s, r) => s + Number(r.amount_paid || 0), 0));
+      const balPaid = round2(rows2.filter((r) => r.kind === 'balance').reduce((s, r) => s + Number(r.amount_paid || 0), 0));
+      // The balance that landed: the balance row's figure, else everything after
+      // the deposit (hand-marked paid), else the full agreed total.
+      received = balPaid > 0 ? balPaid : round2(Math.max(0, agreed - depPaid));
       if (!(received > 0)) received = round2(agreed);
-      paidToDate = round2(agreed);
+      // Paid to date drives the deposit split + the paid-in-full headline. Use
+      // the agreed total once the balance is settled so the receipt reads in full.
+      paidToDate = round2(Math.max(agreed, depPaid + balPaid));
     }
     if (!(received > 0)) {
       // Only reached when the booking genuinely has no price on it at all.
