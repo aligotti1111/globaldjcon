@@ -347,9 +347,14 @@ export async function POST(req: Request) {
           const depRequested = round2(depRows.reduce((s, r) => s + Number(r.amount || 0), 0));
           const depFieldPartial = (Number(bk.deposit_amount || 0) > 0 && Number(bk.deposit_amount) < agreed - 0.005)
             ? round2(Number(bk.deposit_amount)) : 0;
-          // Deposit from the deposit ROW first (amount_paid, else requested),
-          // then a genuine-partial deposit_amount — never the full total.
-          let depositPortion = depPaidLedger > 0 ? depPaidLedger : (depRequested > 0 ? depRequested : depFieldPartial);
+          // Deposit counts only if it was really collected: ledger money, or
+          // hand-marked collected (overrides.deposit) and NOT skipped. A skipped
+          // or merely-requested deposit shows nothing. Never the full total.
+          const depositSkipped = overrides.deposit_skipped === true;
+          const depositMarkedPaid = overrides.deposit === true;
+          let depositPortion = 0;
+          if (depPaidLedger > 0) depositPortion = depPaidLedger;
+          else if (depositMarkedPaid && !depositSkipped) depositPortion = depRequested > 0 ? depRequested : depFieldPartial;
           if (depositPortion >= agreed - 0.005) depositPortion = 0;
           let received = round2(Math.max(0, agreed - depositPortion));
           if (!(received > 0)) received = round2(agreed);
