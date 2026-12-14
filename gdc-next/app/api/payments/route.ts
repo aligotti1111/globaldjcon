@@ -811,25 +811,32 @@ ${payBlocks}
       received = dep > 0 ? dep : (paidSoFar > 0 ? paidSoFar : round2(agreed));
       paidToDate = round2(paidSoFar > 0 ? paidSoFar : received);
     } else {
-      // Balance receipt: split the ledger BY KIND so the receipt shows the real
-      // deposit already collected and the balance that just settled it — never
-      // lumping the whole total under one line. `received` is what THIS balance
-      // receipt is about (the balance collected); paidToDate is everything, so
-      // receiptDocs derives the deposit line as paidToDate − received.
+      // Balance receipt: show the deposit already collected on its own line, the
+      // balance that settled it on the next, and the agreed total at the bottom.
+      // The deposit figure is taken from the DEPOSIT PAYMENT ROW (amount_paid,
+      // else its requested amount) — NOT bookings.deposit_amount, which on some
+      // bookings was stored as the full total and made the whole thing read as
+      // one giant "deposit". deposit_amount is only a last-resort fallback, and
+      // only when it's a real partial (strictly less than the total).
       const { data: kindRows } = await db
         .from('booking_payments')
-        .select('kind, amount_paid')
+        .select('kind, amount, amount_paid')
         .eq('booking_id', bookingId);
-      const rows2 = (kindRows as { kind?: string; amount_paid?: number }[] | null) || [];
-      const depPaid = round2(rows2.filter((r) => r.kind === 'deposit').reduce((s, r) => s + Number(r.amount_paid || 0), 0));
-      const balPaid = round2(rows2.filter((r) => r.kind === 'balance').reduce((s, r) => s + Number(r.amount_paid || 0), 0));
-      // The balance that landed: the balance row's figure, else everything after
-      // the deposit (hand-marked paid), else the full agreed total.
-      received = balPaid > 0 ? balPaid : round2(Math.max(0, agreed - depPaid));
+      const rows2 = (kindRows as { kind?: string; amount?: number; amount_paid?: number }[] | null) || [];
+      const depRows = rows2.filter((r) => r.kind === 'deposit');
+      const depPaidLedger = round2(depRows.reduce((s, r) => s + Number(r.amount_paid || 0), 0));
+      const depRequested = round2(depRows.reduce((s, r) => s + Number(r.amount || 0), 0));
+      const depFieldPartial = (Number(b.deposit_amount || 0) > 0 && Number(b.deposit_amount) < agreed - 0.005)
+        ? round2(Number(b.deposit_amount)) : 0;
+      // Deposit portion: what the deposit row actually took, else what it asked
+      // for, else a genuine-partial deposit_amount, else none.
+      let depositPortion = depPaidLedger > 0 ? depPaidLedger : (depRequested > 0 ? depRequested : depFieldPartial);
+      if (depositPortion >= agreed - 0.005) depositPortion = 0; // never the whole total
+      // The balance this receipt is for = everything after the deposit.
+      received = round2(Math.max(0, agreed - depositPortion));
       if (!(received > 0)) received = round2(agreed);
-      // Paid to date drives the deposit split + the paid-in-full headline. Use
-      // the agreed total once the balance is settled so the receipt reads in full.
-      paidToDate = round2(Math.max(agreed, depPaid + balPaid));
+      // Paid in full once the balance is settled.
+      paidToDate = round2(agreed);
     }
     if (!(received > 0)) {
       // Only reached when the booking genuinely has no price on it at all.
