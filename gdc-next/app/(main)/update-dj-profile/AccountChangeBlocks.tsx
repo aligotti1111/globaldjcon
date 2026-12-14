@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import styles from './updateDjProfile.module.css';
 import { createClient } from '@/lib/supabase/client';
 import { updateMyEmailAction } from '@/lib/actions/updateMyEmail';
 import { updateMyDjNameAction } from '@/lib/actions/updateMyDjName';
+import { Turnstile, type TurnstileHandle } from '@/components/Turnstile';
 
 // ─────────────────────────────────────────────────────────────────────────
 // NameChangeBlock — the DJ / Company Name is a public identity (it's on the
@@ -26,6 +27,7 @@ export function NameChangeBlock({
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ msg: string; ok: boolean } | null>(null);
   const [shownName, setShownName] = useState(currentName);
+  const turnstile = useRef<TurnstileHandle>(null);
   const label = djType === 'club' ? 'DJ Name' : 'DJ / Company Name';
 
   async function save(e?: React.MouseEvent) {
@@ -37,7 +39,9 @@ export function NameChangeBlock({
     }
     setBusy(true);
     try {
-      const result = await updateMyDjNameAction({ newName: newName.trim(), currentPassword: pw });
+      const captchaToken = await turnstile.current?.getToken();
+      const result = await updateMyDjNameAction({ newName: newName.trim(), currentPassword: pw, captchaToken });
+      turnstile.current?.reset();
       if (!result.success) {
         setFeedback({ msg: result.error || 'Failed', ok: false });
       } else {
@@ -96,6 +100,8 @@ export function NameChangeBlock({
             className={styles.input}
             autoComplete="current-password"
           />
+          {/* Invisible bot check (Supabase account-wide protection). */}
+          <Turnstile ref={turnstile} />
           <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
             <button
               type="button" onClick={(e) => void save(e)} disabled={busy}
@@ -133,6 +139,7 @@ export function EmailChangeBlock({ currentEmail }: { currentEmail: string }) {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ msg: string; ok: boolean } | null>(null);
   const [shownEmail, setShownEmail] = useState(currentEmail);
+  const turnstile = useRef<TurnstileHandle>(null);
 
   async function save(e?: React.MouseEvent) {
     // Stop the click from bubbling up to the surrounding <form> in
@@ -150,10 +157,13 @@ export function EmailChangeBlock({ currentEmail }: { currentEmail: string }) {
     }
     setBusy(true);
     try {
+      const captchaToken = await turnstile.current?.getToken();
       const result = await updateMyEmailAction({
         newEmail: newEmail.trim(),
         currentPassword: pw,
+        captchaToken,
       });
+      turnstile.current?.reset();
       if (!result.success) {
         setFeedback({ msg: result.error || 'Failed', ok: false });
       } else {
@@ -251,6 +261,8 @@ export function EmailChangeBlock({ currentEmail }: { currentEmail: string }) {
             className={styles.input}
             autoComplete="current-password"
           />
+          {/* Invisible bot check (Supabase account-wide protection). */}
+          <Turnstile ref={turnstile} />
           <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
             <button
               type="button"
@@ -349,6 +361,7 @@ export function SlugChangeGate({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
+  const turnstile = useRef<TurnstileHandle>(null);
 
   async function copyUrl() {
     try {
@@ -377,7 +390,9 @@ export function SlugChangeGate({
       const { data: { user } } = await supabase.auth.getUser();
       const addr = user?.email || email;
       if (!addr) throw new Error('Not signed in.');
-      const { error } = await supabase.auth.signInWithPassword({ email: addr, password: pw });
+      const captchaToken = await turnstile.current?.getToken();
+      const { error } = await supabase.auth.signInWithPassword({ email: addr, password: pw, options: { captchaToken } });
+      turnstile.current?.reset();
       if (error) throw new Error('Incorrect password.');
       setUnlocked(true);
       setOpen(false);
@@ -503,6 +518,8 @@ export function SlugChangeGate({
             autoComplete="current-password"
           />
           {err && <div style={{ color: '#ff6b6b', fontSize: '.75rem' }}>{err}</div>}
+          {/* Invisible bot check (Supabase account-wide protection). */}
+          <Turnstile ref={turnstile} />
           <div style={{ display: 'flex', gap: '.5rem', justifyContent: 'flex-end' }}>
             <button type="button" onClick={() => { setOpen(false); setPw(''); setErr(null); }} style={btn('ghost')}>
               Cancel
@@ -528,6 +545,7 @@ export function PasswordChangeBlock() {
   const [confirmPw, setConfirmPw] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ msg: string; ok: boolean } | null>(null);
+  const turnstile = useRef<TurnstileHandle>(null);
 
   async function save(e?: React.MouseEvent) {
     if (e) {
@@ -553,10 +571,13 @@ export function PasswordChangeBlock() {
       // Re-auth with current password first
       const { data: { user } } = await supabase.auth.getUser();
       if (!user || !user.email) throw new Error('Not signed in.');
+      const captchaToken = await turnstile.current?.getToken();
       const { error: authErr } = await supabase.auth.signInWithPassword({
         email: user.email,
         password: currentPw,
+        options: { captchaToken },
       });
+      turnstile.current?.reset();
       if (authErr) throw new Error('Current password is incorrect.');
       const { error } = await supabase.auth.updateUser({ password: newPw });
       if (error) throw error;
@@ -665,6 +686,8 @@ export function PasswordChangeBlock() {
             className={styles.input}
             autoComplete="new-password"
           />
+          {/* Invisible bot check (Supabase account-wide protection). */}
+          <Turnstile ref={turnstile} />
           <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
             <button
               type="button"
