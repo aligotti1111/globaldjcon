@@ -69,6 +69,36 @@ async function clientEmailFor(b: BookingRow): Promise<string | null> {
   return null;
 }
 
+// For a BALANCE receipt: the amount the balance payment covered = the agreed
+// total minus the deposit already collected. The deposit is taken from the
+// DEPOSIT PAYMENT ROW (amount_paid, else its requested amount), falling back to
+// a genuine-PARTIAL bookings.deposit_amount — never the full total (some
+// bookings stored deposit_amount as the whole total, which made a paid-in-full
+// receipt read as one giant "deposit"). The returned value feeds receiptDocs,
+// which derives the deposit line as (paid-to-date − this). Shared by every
+// balance-receipt action so they can't drift apart again.
+async function balanceReceivedAmount(
+  db: SupabaseClient,
+  bookingId: string,
+  agreed: number,
+  depositAmountField: number | null | undefined,
+): Promise<number> {
+  const { data: kindRows } = await db
+    .from('booking_payments')
+    .select('kind, amount, amount_paid')
+    .eq('booking_id', bookingId);
+  const rows = (kindRows as { kind?: string; amount?: number; amount_paid?: number }[] | null) || [];
+  const depRows = rows.filter((r) => r.kind === 'deposit');
+  const depPaidLedger = round2(depRows.reduce((s, r) => s + Number(r.amount_paid || 0), 0));
+  const depRequested = round2(depRows.reduce((s, r) => s + Number(r.amount || 0), 0));
+  const depField = (Number(depositAmountField || 0) > 0 && Number(depositAmountField) < agreed - 0.005)
+    ? round2(Number(depositAmountField)) : 0;
+  let depositPortion = depPaidLedger > 0 ? depPaidLedger : (depRequested > 0 ? depRequested : depField);
+  if (depositPortion >= agreed - 0.005) depositPortion = 0; // never the whole total
+  const received = round2(Math.max(0, agreed - depositPortion));
+  return received > 0 ? received : round2(agreed);
+}
+
 export async function POST(req: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -811,31 +841,7 @@ ${payBlocks}
       received = dep > 0 ? dep : (paidSoFar > 0 ? paidSoFar : round2(agreed));
       paidToDate = round2(paidSoFar > 0 ? paidSoFar : received);
     } else {
-      // Balance receipt: show the deposit already collected on its own line, the
-      // balance that settled it on the next, and the agreed total at the bottom.
-      // The deposit figure is taken from the DEPOSIT PAYMENT ROW (amount_paid,
-      // else its requested amount) — NOT bookings.deposit_amount, which on some
-      // bookings was stored as the full total and made the whole thing read as
-      // one giant "deposit". deposit_amount is only a last-resort fallback, and
-      // only when it's a real partial (strictly less than the total).
-      const { data: kindRows } = await db
-        .from('booking_payments')
-        .select('kind, amount, amount_paid')
-        .eq('booking_id', bookingId);
-      const rows2 = (kindRows as { kind?: string; amount?: number; amount_paid?: number }[] | null) || [];
-      const depRows = rows2.filter((r) => r.kind === 'deposit');
-      const depPaidLedger = round2(depRows.reduce((s, r) => s + Number(r.amount_paid || 0), 0));
-      const depRequested = round2(depRows.reduce((s, r) => s + Number(r.amount || 0), 0));
-      const depFieldPartial = (Number(b.deposit_amount || 0) > 0 && Number(b.deposit_amount) < agreed - 0.005)
-        ? round2(Number(b.deposit_amount)) : 0;
-      // Deposit portion: what the deposit row actually took, else what it asked
-      // for, else a genuine-partial deposit_amount, else none.
-      let depositPortion = depPaidLedger > 0 ? depPaidLedger : (depRequested > 0 ? depRequested : depFieldPartial);
-      if (depositPortion >= agreed - 0.005) depositPortion = 0; // never the whole total
-      // The balance this receipt is for = everything after the deposit.
-      received = round2(Math.max(0, agreed - depositPortion));
-      if (!(received > 0)) received = round2(agreed);
-      // Paid in full once the balance is settled.
+      received = await balanceReceivedAmount(db, bookingId, agreed, b.deposit_amount);
       paidToDate = round2(agreed);
     }
     if (!(received > 0)) {
@@ -953,7 +959,7 @@ ${payBlocks}
       received = b.deposit_amount != null ? Number(b.deposit_amount) : round2(agreed);
       paidToDate = round2(paidSoFar > 0 ? paidSoFar : received);
     } else {
-      received = round2(Math.max(0, agreed - paidSoFar));
+      received = await balanceReceivedAmount(db, bookingId, agreed, b.deposit_amount);
       paidToDate = round2(agreed);
     }
 
@@ -1027,7 +1033,7 @@ ${payBlocks}
       received = b.deposit_amount != null ? Number(b.deposit_amount) : round2(agreed);
       paidToDate = round2(paidSoFar > 0 ? paidSoFar : received);
     } else {
-      received = round2(Math.max(0, agreed - paidSoFar));
+      received = await balanceReceivedAmount(db, bookingId, agreed, b.deposit_amount);
       paidToDate = round2(agreed);
     }
 
@@ -1625,7 +1631,7 @@ export async function GET(req: Request) {
     received = b.deposit_amount != null ? Number(b.deposit_amount) : round2(agreed);
     paidToDate = round2(paidSoFar > 0 ? paidSoFar : received);
   } else {
-    received = round2(Math.max(0, agreed - paidSoFar));
+    received = await balanceReceivedAmount(db, bookingId, agreed, b.deposit_amount);
     paidToDate = round2(agreed);
   }
 
