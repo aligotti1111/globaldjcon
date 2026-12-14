@@ -614,7 +614,14 @@ export async function buildBookingDocAttachment(
         if (ov?.received === undefined && depositShown <= 0.005) {
           const bookingDeposit = round2(Number(b.deposit_amount ?? 0));
           const depositMarked = !!(b.status_overrides && b.status_overrides.deposit);
-          if (bookingDeposit > 0.005 && depositMarked) {
+          // Only promote a stored deposit to its own line when it's a genuine
+          // PARTIAL — strictly less than the total. A "deposit" equal to (or
+          // above) the full total isn't a deposit; it's the whole payment, which
+          // happens when no deposit was required and the balance was paid in
+          // full. Without this guard that full payment was mislabelled
+          // "Deposit Received" with "Balance Received" showing $0. Mirrors the
+          // same `< total` guard the overtime paid-in-full branch already uses.
+          if (bookingDeposit > 0.005 && bookingDeposit < round2(totalShown - 0.005) && depositMarked) {
             depositShown = Math.min(bookingDeposit, round2(Math.max(0, totalShown)));
             balanceShown = round2(Math.max(0, totalShown - depositShown));
           }
