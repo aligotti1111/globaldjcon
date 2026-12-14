@@ -9,10 +9,11 @@
 //   - Always show success (don't reveal whether email is registered — privacy)
 //   - The reset link in the email lands on /reset-password
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { useAuth } from '@/components/AuthProvider';
+import { Turnstile, type TurnstileHandle } from '@/components/Turnstile';
 import styles from './forgot-password.module.css';
 
 // Dedicated client for password recovery — uses implicit flow so the email
@@ -40,6 +41,8 @@ export default function ForgotPasswordPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState<string | null>(null); // email if sent
+  // Turnstile token for Supabase's account-wide bot protection (password reset).
+  const turnstile = useRef<TurnstileHandle>(null);
 
   // Already-signed-in users shouldn't be on this page — redirect home.
   useEffect(() => {
@@ -59,9 +62,12 @@ export default function ForgotPasswordPage() {
       // Supabase generates the recovery token + sends the email.
       // We get back errors but intentionally ignore them — we don't want to
       // reveal whether an email is registered (enumeration protection).
+      const captchaToken = await turnstile.current?.getToken();
       const { error: resetError } = await client.auth.resetPasswordForEmail(emailLower, {
         redirectTo: `${window.location.origin}/reset-password`,
+        captchaToken,
       });
+      turnstile.current?.reset();
       if (resetError) {
         // Log but don't expose to user
         console.warn('[forgot-password]', resetError.message);
@@ -133,6 +139,9 @@ export default function ForgotPasswordPage() {
               autoComplete="email"
             />
           </div>
+
+          {/* Invisible bot check (Supabase account-wide protection). */}
+          <Turnstile ref={turnstile} />
 
           <button type="submit" className={styles.submitBtn} disabled={submitting}>
             {submitting ? 'Sending...' : 'Send Reset Link'}
