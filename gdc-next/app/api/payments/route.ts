@@ -83,6 +83,14 @@ async function balanceReceivedAmount(
   agreed: number,
   depositAmountField: number | null | undefined,
 ): Promise<number> {
+  // Was a deposit actually COLLECTED? A skipped deposit (deposit_skipped) or one
+  // that was merely requested and never paid is NOT a deposit received, and must
+  // not show on the balance receipt as one.
+  const { data: bRow } = await db.from('bookings').select('status_overrides').eq('id', bookingId).maybeSingle();
+  const so = ((bRow as { status_overrides?: Record<string, boolean> | null } | null)?.status_overrides) || {};
+  const depositSkipped = so.deposit_skipped === true;
+  const depositMarkedPaid = so.deposit === true;
+
   const { data: kindRows } = await db
     .from('booking_payments')
     .select('kind, amount, amount_paid')
@@ -93,8 +101,18 @@ async function balanceReceivedAmount(
   const depRequested = round2(depRows.reduce((s, r) => s + Number(r.amount || 0), 0));
   const depField = (Number(depositAmountField || 0) > 0 && Number(depositAmountField) < agreed - 0.005)
     ? round2(Number(depositAmountField)) : 0;
-  let depositPortion = depPaidLedger > 0 ? depPaidLedger : (depRequested > 0 ? depRequested : depField);
+
+  // Deposit portion:
+  //   • real money in the ledger (amount_paid) always counts;
+  //   • otherwise it counts ONLY if the deposit was hand-marked collected
+  //     (status_overrides.deposit === true) and NOT skipped — then fall back to
+  //     the requested figure / a genuine-partial deposit_amount;
+  //   • a skipped or never-paid deposit contributes nothing.
+  let depositPortion = 0;
+  if (depPaidLedger > 0) depositPortion = depPaidLedger;
+  else if (depositMarkedPaid && !depositSkipped) depositPortion = depRequested > 0 ? depRequested : depField;
   if (depositPortion >= agreed - 0.005) depositPortion = 0; // never the whole total
+
   const received = round2(Math.max(0, agreed - depositPortion));
   return received > 0 ? received : round2(agreed);
 }
