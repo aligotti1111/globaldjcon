@@ -165,7 +165,10 @@ export default function UpcomingEventsClient({
       userId={userId}
       readOnly={readOnly}
       autoOpen={(!!openId && ev.id === openId) || ev.id === focusId}
-      newStage={newStageFor(ev.id)}
+      // NEW tags belong to the "New activity" view only — on the default "By
+      // date" list they'd just clutter every event. So only tag a stage NEW
+      // when the host is actually in the activity view.
+      newStage={sortMode === 'activity' ? newStageFor(ev.id) : null}
       onEdit={() => setEditing(ev)}
       onDeleted={() => handleDeleted(ev.id)}
       onLinkSaved={(url, label) => {
