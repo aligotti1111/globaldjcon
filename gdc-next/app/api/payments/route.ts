@@ -86,10 +86,16 @@ async function balanceReceivedAmount(
   // Was a deposit actually COLLECTED? A skipped deposit (deposit_skipped) or one
   // that was merely requested and never paid is NOT a deposit received, and must
   // not show on the balance receipt as one.
-  const { data: bRow } = await db.from('bookings').select('status_overrides').eq('id', bookingId).maybeSingle();
-  const so = ((bRow as { status_overrides?: Record<string, boolean> | null } | null)?.status_overrides) || {};
+  const { data: bRow } = await db.from('bookings').select('status_overrides, deposit_pct').eq('id', bookingId).maybeSingle();
+  const brow = (bRow as { status_overrides?: Record<string, boolean> | null; deposit_pct?: number | null } | null);
+  const so = brow?.status_overrides || {};
   const depositSkipped = so.deposit_skipped === true;
   const depositMarkedPaid = so.deposit === true;
+  // A deposit % on the booking lets us show the deposit even when it was
+  // hand-marked complete with no stored dollar amount (deposits were off, the
+  // DJ just toggled it paid).
+  const depPct = Number(brow?.deposit_pct || 0);
+  const depFromPct = (depPct > 0 && depPct < 100) ? round2((agreed * depPct) / 100) : 0;
 
   const { data: kindRows } = await db
     .from('booking_payments')
@@ -110,7 +116,7 @@ async function balanceReceivedAmount(
   //   • a skipped or never-paid deposit contributes nothing.
   let depositPortion = 0;
   if (depPaidLedger > 0) depositPortion = depPaidLedger;
-  else if (depositMarkedPaid && !depositSkipped) depositPortion = depRequested > 0 ? depRequested : depField;
+  else if (depositMarkedPaid && !depositSkipped) depositPortion = depRequested > 0 ? depRequested : (depField > 0 ? depField : depFromPct);
   if (depositPortion >= agreed - 0.005) depositPortion = 0; // never the whole total
 
   const received = round2(Math.max(0, agreed - depositPortion));
