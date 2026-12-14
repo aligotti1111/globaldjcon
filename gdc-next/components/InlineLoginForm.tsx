@@ -20,8 +20,9 @@
 // onDone fires only after a real session exists. The caller decides what that
 // means — the modal closes itself and refreshes; a page could navigate.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { Turnstile, type TurnstileHandle } from '@/components/Turnstile';
 import formStyles from '@/app/(simple)/signup/signup.module.css';
 
 type Step = 'identify' | 'password' | 'code';
@@ -48,6 +49,8 @@ function looksLikeEmail(raw: string): boolean {
 
 export default function InlineLoginForm({ onDone }: { onDone: () => void }) {
   const supabase = createClient();
+  // Turnstile token for Supabase's account-wide bot protection (sign-in + OTP).
+  const turnstile = useRef<TurnstileHandle>(null);
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -125,10 +128,12 @@ export default function InlineLoginForm({ onDone }: { onDone: () => void }) {
       const raw = identifier.trim();
       // shouldCreateUser:false — even if the lookup were wrong, Supabase must
       // never mint a new account from a sign-in.
+      const captchaToken = await turnstile.current?.getToken();
       const payload = found.kind === 'email'
-        ? { email: raw.toLowerCase(), options: { shouldCreateUser: false } }
-        : { phone: toE164(raw) as string, options: { shouldCreateUser: false } };
+        ? { email: raw.toLowerCase(), options: { shouldCreateUser: false, captchaToken } }
+        : { phone: toE164(raw) as string, options: { shouldCreateUser: false, captchaToken } };
       const { error: otpErr } = await supabase.auth.signInWithOtp(payload);
+      turnstile.current?.reset();
       if (otpErr) throw otpErr;
       setStep('code');
       setResendIn(60); // Supabase refuses a second code within 60s; match it.
@@ -171,10 +176,13 @@ export default function InlineLoginForm({ onDone }: { onDone: () => void }) {
         setSubmitting(false);
         return;
       }
+      const captchaToken = await turnstile.current?.getToken();
       const { data: sd, error: authError } = await supabase.auth.signInWithPassword({
         email: raw.toLowerCase(),
         password,
+        options: { captchaToken },
       });
+      turnstile.current?.reset();
       if (authError) {
         if (/invalid login credentials/i.test(authError.message)) {
           throw new Error('Invalid email or password.');
@@ -263,6 +271,9 @@ export default function InlineLoginForm({ onDone }: { onDone: () => void }) {
           </div>
         )}
 
+        {/* Invisible bot check (Supabase account-wide protection). */}
+        <Turnstile ref={turnstile} />
+
         <button type="submit" className={formStyles.submitBtn} disabled={submitting}>
           {usePassword
             ? (submitting ? 'Signing in…' : 'Sign In')
@@ -325,6 +336,10 @@ export default function InlineLoginForm({ onDone }: { onDone: () => void }) {
           style={{ letterSpacing: '.4em', fontSize: '1.1rem', textAlign: 'center' }}
         />
       </div>
+      {/* Kept mounted so "Resend code" (re-sends the OTP) still has a fresh
+          Turnstile token under Supabase's account-wide protection. */}
+      <Turnstile ref={turnstile} />
+
       <button type="submit" className={formStyles.submitBtn} disabled={submitting || code.length < 6}>
         {submitting ? 'Checking…' : 'Sign In'}
       </button>
