@@ -192,7 +192,7 @@ export default function HostCodeSignup({
     if (!isFullName(cleanName)) { failName(FULL_NAME_ERROR); return; }
     const to = target();
     if (!to) {
-      setError(isPhone ? 'Enter a valid phone number.' : 'Enter a valid email address.');
+      setError(isPhone ? 'Enter a valid phone number, or switch to email.' : 'Enter a valid email address.');
       return;
     }
 
