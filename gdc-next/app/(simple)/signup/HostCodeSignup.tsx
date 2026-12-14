@@ -21,11 +21,12 @@
 // Magic Link template has to include {{ .Token }} or the code box has nothing
 // to type into. Dashboard → Authentication → Email Templates.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { isFullName, normalizeName, FULL_NAME_ERROR } from '@/lib/fullName';
 import { ConsentCheckbox } from './SignupFlow';
 import { useAuth } from '@/components/AuthProvider';
+import { Turnstile, type TurnstileHandle } from '@/components/Turnstile';
 import styles from './signup.module.css';
 
 /** Same E.164 shape the SMS helper and the lookup route use. */
@@ -117,6 +118,8 @@ export default function HostCodeSignup({
   const supabase = createClient();
   const { patchUser } = useAuth();
   const isPhone = method === 'phone';
+  // Turnstile token for Supabase's account-wide bot protection (OTP send).
+  const turnstile = useRef<TurnstileHandle>(null);
 
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState(prefillEmail || '');
@@ -230,13 +233,16 @@ export default function HostCodeSignup({
     try {
       // shouldCreateUser:true — this IS the signup. The metadata rides along
       // so the row we write after verification has something to write.
+      const captchaToken = await turnstile.current?.getToken();
       const { error: otpErr } = await supabase.auth.signInWithOtp({
         ...to,
         options: {
           shouldCreateUser: true,
           data: { role: 'host', name: cleanName, country },
+          captchaToken,
         },
       } as Parameters<typeof supabase.auth.signInWithOtp>[0]);
+      turnstile.current?.reset();
       if (otpErr) throw otpErr;
       setSent(true);
       // 60, NOT 30. Supabase refuses a second code inside 60 seconds of the
@@ -472,6 +478,10 @@ export default function HostCodeSignup({
           {submitting ? 'Checking…' : 'Create My Account'}
         </button>
 
+        {/* Kept mounted here too so "Resend code" (which re-sends the OTP) still
+            has a fresh Turnstile token under Supabase's account-wide protection. */}
+        <Turnstile ref={turnstile} />
+
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '.75rem', fontSize: '.78rem' }}>
           <button
             type="button"
@@ -590,6 +600,9 @@ export default function HostCodeSignup({
       {onAgreedChange && (
         <ConsentCheckbox id="host-agree" checked={!!agreed} onChange={onAgreedChange} error={!!consentError} />
       )}
+
+      {/* Invisible bot check (Supabase account-wide protection). */}
+      <Turnstile ref={turnstile} />
 
       <button
         type="button"
