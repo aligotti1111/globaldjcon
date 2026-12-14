@@ -761,10 +761,15 @@ export default function BookingRow({
       const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) throw new Error('receipt build failed');
       const blob = await res.blob();
+      // Use the server's filename (Receipt_<EventType>_<Date>_<GDC-ref>.pdf) from
+      // the Content-Disposition header, so a saved file is identifiable at a
+      // glance instead of an opaque "Receipt-<id>.pdf".
+      const cd = res.headers.get('Content-Disposition') || '';
+      const m = /filename="?([^"]+)"?/.exec(cd);
       const objUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = objUrl;
-      a.download = `Receipt-${booking.id.slice(0, 6)}.pdf`;
+      a.download = m ? m[1] : `Receipt-${booking.id.slice(0, 6)}.pdf`;
       a.rel = 'noopener';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(objUrl), 60000);
