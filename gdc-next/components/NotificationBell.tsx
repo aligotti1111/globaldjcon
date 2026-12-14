@@ -191,6 +191,11 @@ export default function NotificationBell({
   // The moment the DJ last opened (reviewed) the bell. Persisted, so the badge
   // stays cleared across reloads and only comes back when NEWER activity lands.
   const [lastSeen, setLastSeen] = useState<string | null>(null);
+  // The lastSeen value captured at the instant this panel was opened — frozen
+  // for the duration of this viewing so each row can show a "new since you last
+  // looked" dot. Opening bumps lastSeen to now immediately (clearing the badge),
+  // which would otherwise make every row look already-seen the moment you open.
+  const [seenAtOpen, setSeenAtOpen] = useState<string | null>(null);
   // Re-render every minute so the "x min ago" labels stay fresh while open.
   const [, setTick] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
@@ -206,6 +211,9 @@ export default function NotificationBell({
       const r = btnRef.current.getBoundingClientRect();
       setPos({ top: Math.round(r.bottom + 10), right: Math.max(8, Math.round(window.innerWidth - r.right)) });
       load();
+      // Freeze the PRIOR last-seen time before we bump it — that's what decides
+      // which rows get the "new" dot in the panel we're about to show.
+      setSeenAtOpen(lastSeen);
       // Opening the panel IS reviewing it — clear the count. Everything up to
       // now counts as seen; a later host action bumps the badge again.
       const seen = new Date().toISOString();
@@ -260,6 +268,9 @@ export default function NotificationBell({
   // review it's 0; a fresh host action makes it reappear.
   const seenT = lastSeen ? Date.parse(lastSeen) : Number.NEGATIVE_INFINITY;
   const unseen = items.reduce((n, i) => (Date.parse(i.at) > seenT ? n + 1 : n), 0);
+  // A row is "new" if it's newer than the last time the bell was opened — used
+  // to show a dot on the left of each unread row inside the panel.
+  const seenAtOpenT = seenAtOpen ? Date.parse(seenAtOpen) : Number.NEGATIVE_INFINITY;
 
   return (
     <div ref={ref} style={{ position: 'relative' }}>
@@ -301,7 +312,9 @@ export default function NotificationBell({
               No new updates.
             </div>
           ) : (
-            shown.map((it) => (
+            shown.map((it) => {
+              const isNew = Date.parse(it.at) > seenAtOpenT;
+              return (
               <button
                 key={`${it.bookingId}-${it.at}`}
                 type="button"
@@ -345,6 +358,12 @@ export default function NotificationBell({
                   cursor: it.slot === 'cancelled' ? 'default' : 'pointer',
                 }}
               >
+                {/* Unread dot — a filled neon circle on the left of any row
+                    newer than the last time the bell was opened. A fixed-width
+                    slot keeps every row's text aligned whether or not it shows. */}
+                <span aria-hidden="true" style={{ flex: '0 0 8px', display: 'flex', justifyContent: 'center' }}>
+                  {isNew && <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--neon,#00e0a4)', display: 'block' }} />}
+                </span>
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ display: 'block', color: '#fff', fontSize: '.86rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {it.label}{it.eventDate ? ` · ${fmtDate(it.eventDate)}` : ''}
@@ -362,7 +381,8 @@ export default function NotificationBell({
                 </span>
                 <SlotChip slot={it.slot} showView={it.slot !== 'cancelled'} />
               </button>
-            ))
+              );
+            })
           )}
 
           <button
