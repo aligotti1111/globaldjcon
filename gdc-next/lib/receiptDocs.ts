@@ -343,7 +343,16 @@ export async function buildBookingDocAttachment(
     const packageBase = round2(services - addonsTotal);
     const pricingReconciles =
       packageBase > -0.005 && Math.abs(round2(packageBase + addonsTotal + tax) - total) < 0.02;
-    const itemizePricing = isReceipt && !args.overtime && !ov && !isClub && pricingReconciles;
+    // The payments route auto-stamps a method-only override (e.g. { method:
+    // 'PayPal' }) on nearly every real receipt, so a blanket "no override" gate
+    // would disable itemization for exactly the receipts that need it. Only an
+    // override that EDITS the figures (total / received / paid-to-date / the
+    // headline amount) forces the plain verbatim layout instead.
+    const ovEditsAmounts = !!ov && (
+      ov.total !== undefined || ov.received !== undefined ||
+      ov.paidToDate !== undefined || ov.headlineAmount !== undefined
+    );
+    const itemizePricing = isReceipt && !args.overtime && !ovEditsAmounts && !isClub && pricingReconciles;
     const discountAmount = round2(Number(b.discount_amount ?? 0));
     const discountLabel = (b.discount_label || '').trim();
     // Build the card-style cost breakdown (everything above the payment lines):
@@ -692,11 +701,24 @@ export async function buildBookingDocAttachment(
             balanceShown = round2(Math.max(0, totalShown - depositShown));
           }
         }
-        if (depositShown > 0.005) {
+        // A separate "Deposit Received" line is only correct for a GENUINE split:
+        // a real earlier deposit that was STRICTLY LESS than the total, with the
+        // remaining balance arriving now. A single full payment — no deposit
+        // required, paid in full — must never split (that produced the bogus
+        // "Deposit Received $X / Balance Received $0"). Belt and suspenders on top
+        // of the promotion guard above: re-check here against the final figures.
+        const genuineSplit = depositShown > 0.005
+          && depositShown < round2(totalShown - 0.005)
+          && balanceShown > 0.005;
+        if (genuineSplit) {
           lines.push({ label: 'Deposit Received', amount: depositShown, emphasis: 'bold', ruleAbove: true });
           lines.push({ label: receivedLabel, amount: balanceShown, emphasis: 'bold' });
         } else {
-          lines.push({ label: receivedLabel, amount: received, emphasis: 'bold', ruleAbove: true });
+          // Single received line. Show what actually arrived; if the amount wasn't
+          // threaded (a hand-marked balance with no ledger figure) fall back to
+          // the paid-to-date / total so a paid-in-full receipt isn't blank.
+          const singleAmt = received > 0.005 ? received : round2(Math.min(paidShown || totalShown, totalShown));
+          lines.push({ label: receivedLabel, amount: singleAmt, emphasis: 'bold', ruleAbove: true });
         }
         const remaining = round2(Math.max(0, totalShown - paidShown));
         const defHeadline = remaining <= 0.005
