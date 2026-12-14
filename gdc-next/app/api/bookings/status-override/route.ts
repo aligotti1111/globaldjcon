@@ -299,5 +299,74 @@ export async function POST(req: Request) {
     } catch { /* non-fatal — the override already saved */ }
   }
 
+  // The BALANCE counterpart: when the DJ marks the balance complete BY HAND
+  // (cash on the night, a transfer outside the app), send the host the paid-in-
+  // full receipt + progress box — the same courtesy the deposit mark-paid gets.
+  // Without this, a hand-marked balance settled the booking but the host never
+  // received a balance receipt (only the deposit one ever auto-sent).
+  if (key === 'invoice' && done && process.env.RESEND_API_KEY) {
+    try {
+      const { data: bkData } = await admin
+        .from('bookings')
+        .select('id, host_email, requester_id, requester_name, event_date, dj_id, currency, deposit_amount, total_with_tax, counter_rate, quoted_rate, offer_amount')
+        .eq('id', bookingId)
+        .maybeSingle();
+      const bk = bkData as { host_email?: string | null; requester_id?: string | null; requester_name?: string | null; event_date?: string | null; dj_id?: string | null; currency?: string | null; deposit_amount?: number | null; total_with_tax?: number | null; counter_rate?: number | null; quoted_rate?: number | null; offer_amount?: number | null } | null;
+      if (bk) {
+        let to = (bk.host_email || '').trim();
+        if (!to && bk.requester_id) to = (await resolveUserEmail(bk.requester_id)) || '';
+        // "Auto-send receipt after balance is paid" (default on). Off → the DJ
+        // sends it by hand from the booking icon instead.
+        let autoBalance = true;
+        if (bk.dj_id) {
+          const { data: djRow } = await admin.from('users').select('receipt_auto_balance').eq('id', bk.dj_id).maybeSingle();
+          autoBalance = ((djRow as { receipt_auto_balance?: boolean | null } | null)?.receipt_auto_balance) !== false;
+        }
+        if (to && autoBalance && bk.dj_id) {
+          const progressBox = await bookingProgressBox(bookingId);
+          let fullName = (bk.requester_name || '').trim();
+          if (!fullName && bk.requester_id) {
+            const { data: u } = await admin.from('users').select('name').eq('id', bk.requester_id).maybeSingle();
+            fullName = (((u as { name?: string | null } | null)?.name) || '').trim();
+          }
+          const name = fullName ? fullName.split(' ')[0] : 'there';
+          const dateStr = bk.event_date
+            ? new Date(`${bk.event_date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+            : '';
+          const cur = bk.currency || 'USD';
+          const agreed = Number(bk.total_with_tax ?? bk.counter_rate ?? bk.quoted_rate ?? bk.offer_amount ?? 0);
+          // Split the ledger by kind so the receipt shows the real deposit already
+          // collected and the balance that just settled it (mirrors the payments
+          // route's balance-receipt logic).
+          const pdb = admin as unknown as import('@supabase/supabase-js').SupabaseClient;
+          const { data: kindRows } = await pdb
+            .from('booking_payments').select('kind, amount_paid').eq('booking_id', bookingId);
+          const rows2 = (kindRows as { kind?: string; amount_paid?: number }[] | null) || [];
+          const depPaid = round2(rows2.filter((r) => r.kind === 'deposit').reduce((s, r) => s + Number(r.amount_paid || 0), 0));
+          const balPaid = round2(rows2.filter((r) => r.kind === 'balance').reduce((s, r) => s + Number(r.amount_paid || 0), 0));
+          let received = balPaid > 0 ? balPaid : round2(Math.max(0, agreed - depPaid));
+          if (!(received > 0)) received = round2(agreed);
+          const paidToDate = round2(Math.max(agreed, depPaid + balPaid));
+          const receiptAtt = await buildBookingDocAttachment(admin, {
+            docKind: 'receipt', bookingId, djId: bk.dj_id, currency: cur,
+            paymentKind: 'balance', receivedNow: received, method: method || null, paidToDate, clientEmail: to,
+          });
+          const attachLine = receiptAtt ? ' Your receipt is attached.' : '';
+          const content = `<h1 style="margin:0 0 10px;font-size:20px;color:#111;">Paid in full ✅</h1>
+<p style="margin:0;color:#333;font-size:15px;line-height:1.6;">Hi ${escHtml(name)}, your balance has been received${dateStr ? ` for ${escHtml(dateStr)}` : ''} — you're all paid up.${attachLine} Thank you!</p>${progressBox ? `<div style="margin-top:24px;">${progressBox}</div>` : ''}`;
+          const resend = new Resend(process.env.RESEND_API_KEY);
+          await resend.emails.send({
+            from: FROM,
+            to,
+            subject: `Payment received${dateStr ? ` — ${dateStr}` : ''}`,
+            html: shell(content),
+            attachments: receiptAtt ? [receiptAtt] : undefined,
+          });
+          if (receiptAtt) { try { await admin.from('bookings').update({ balance_receipt_sent_at: new Date().toISOString() } as unknown as never).eq('id', bookingId); } catch { /* non-fatal */ } }
+        }
+      }
+    } catch { /* non-fatal — the override already saved */ }
+  }
+
   return NextResponse.json({ ok: true, status_overrides: overrides });
 }
