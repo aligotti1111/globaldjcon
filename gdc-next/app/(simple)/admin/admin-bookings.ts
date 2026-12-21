@@ -527,3 +527,61 @@ export async function adminCancelBooking(bookingId: string): Promise<{ ok: boole
 
   return { ok: true };
 }
+
+// Admin-reactivate a previously-cancelled booking. Restores it to 'approved'
+// (confirmed), clears the cancellation flags, and emails BOTH the DJ and host.
+// Idempotent: a booking that isn't cancelled just returns ok. Admin-only.
+export async function adminReactivateBooking(bookingId: string): Promise<{ ok: boolean; error?: string }> {
+  await requireAdmin();
+  const admin = createAdminClient() as unknown as SupabaseClient;
+
+  const { data: bData } = await admin
+    .from('bookings')
+    .select('id, dj_id, requester_id, host_email, requester_name, venue_name, event_date, status')
+    .eq('id', bookingId)
+    .maybeSingle();
+  const b = bData as {
+    id: string; dj_id: string | null; requester_id: string | null; host_email: string | null;
+    requester_name: string | null; venue_name: string | null; event_date: string | null; status: string | null;
+  } | null;
+  if (!b) return { ok: false, error: 'Booking not found.' };
+  if (b.status !== 'cancelled') return { ok: true };
+
+  const nowIso = new Date().toISOString();
+  const { error } = await admin
+    .from('bookings')
+    .update({
+      status: 'approved',
+      cancel_status: null,
+      cancel_requested_by: null,
+      cancel_requested_at: null,
+      cancel_responded_at: null,
+      updated_at: nowIso,
+    } as unknown as never)
+    .eq('id', bookingId);
+  if (error) return { ok: false, error: error.message };
+
+  try {
+    if (process.env.RESEND_API_KEY) {
+      const resend = new Resend(process.env.RESEND_API_KEY);
+      const dateStr = b.event_date
+        ? new Date(`${b.event_date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+        : '';
+      const where = (b.venue_name || '').trim();
+      const line = `A previously cancelled booking${dateStr ? ` for ${dateStr}` : ''}${where ? ` at ${where}` : ''} has been reactivated by Global DJ Connect and is active again.`;
+      const djEmail = b.dj_id ? await resolveUserEmail(b.dj_id) : null;
+      const hostEmail = (b.host_email || '').trim() || (b.requester_id ? await resolveUserEmail(b.requester_id) : null);
+      const body = (who: string) => emailTemplate(
+        `<h1 style="margin:0 0 10px;font-size:20px;color:#111;">Booking reactivated</h1>
+<p style="margin:0;color:#333;font-size:15px;line-height:1.6;">Hi ${who}, ${line} If you have any questions, reply to this email.</p>`,
+      );
+      if (djEmail) { try { await resend.emails.send({ from: FROM, to: djEmail, subject: `Booking reactivated${dateStr ? ` — ${dateStr}` : ''}`, html: body('there') }); } catch { /* non-fatal */ } }
+      if (hostEmail && hostEmail !== djEmail) {
+        const hostName = (b.requester_name || '').trim().split(' ')[0] || 'there';
+        try { await resend.emails.send({ from: FROM, to: hostEmail, subject: `Booking reactivated${dateStr ? ` — ${dateStr}` : ''}`, html: body(hostName) }); } catch { /* non-fatal */ }
+      }
+    }
+  } catch { /* non-fatal */ }
+
+  return { ok: true };
+}
