@@ -919,6 +919,44 @@ export async function setDjDiscountsAction(input: {
   return { success: true };
 }
 
+// Cancel a DJ's paid Stripe subscription (admin). Cancels at period end by
+// default so they keep access through what they already paid for; pass
+// immediate:true to end it now. Reads the stored stripe_subscription_id.
+export async function cancelUserSubscriptionAction(input: {
+  user_id: string;
+  immediate?: boolean;
+}): Promise<{ success: boolean; error?: string; canceledAt?: string | null }> {
+  await requireAdmin();
+  if (!input.user_id) return { success: false, error: 'user_id required' };
+  const admin = untyped(createAdminClient());
+  const { data, error } = await admin
+    .from('users')
+    .select('stripe_subscription_id, sub_status')
+    .eq('id', input.user_id)
+    .maybeSingle();
+  if (error) return { success: false, error: error.message };
+  const subId = (data as { stripe_subscription_id?: string } | null)?.stripe_subscription_id;
+  if (!subId) return { success: false, error: 'This account has no Stripe subscription on file.' };
+
+  try {
+    const stripe = getStripe();
+    if (input.immediate) {
+      await stripe.subscriptions.cancel(subId);
+      // Reflect immediately in our row; the webhook will also fire.
+      await admin.from('users').update({ sub_status: 'canceled', cancel_at_period_end: false } as unknown as never).eq('id', input.user_id);
+      return { success: true, canceledAt: new Date().toISOString() };
+    }
+    const sub = await stripe.subscriptions.update(subId, { cancel_at_period_end: true });
+    await admin.from('users').update({ cancel_at_period_end: true } as unknown as never).eq('id', input.user_id);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const cpe = (sub as any).current_period_end as number | undefined;
+    revalidatePath('/admin');
+    return { success: true, canceledAt: cpe ? new Date(cpe * 1000).toISOString() : null };
+  } catch (e) {
+    return { success: false, error: e instanceof Error ? e.message : 'Stripe cancel failed' };
+  }
+}
+
 // Set a user's login password directly (admin reset). Uses the service-role
 // auth admin API — no email link, the new password works immediately.
 export async function setUserPasswordAction(input: {
