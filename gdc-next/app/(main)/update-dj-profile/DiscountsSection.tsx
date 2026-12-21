@@ -28,6 +28,9 @@ interface Props {
   // Dates where the sale and/or promo codes are blocked.
   exclusions?: DiscountExclusion[];
   currencySymbol?: string;
+  // When set (admin editing another DJ's discounts), usage/redemption lists are
+  // pulled for THIS DJ instead of the currently signed-in user.
+  djId?: string;
   onChange: (patch: { promo_codes?: PromoCode[]; sale?: Sale; sale_history?: Sale[]; exclusions?: DiscountExclusion[] }) => void;
 }
 
@@ -341,7 +344,7 @@ const btnDanger: React.CSSProperties = {
   color: '#ff6b6b', borderRadius: 6, padding: '.45rem .8rem', fontSize: '.78rem', cursor: 'pointer',
 };
 
-export default function DiscountsSection({ promoCodes, sale, saleHistory = [], exclusions = [], currencySymbol = '$', onChange }: Props) {
+export default function DiscountsSection({ promoCodes, sale, saleHistory = [], exclusions = [], currencySymbol = '$', djId, onChange }: Props) {
   // First-code convenience: when the DJ has no promo codes yet, open the create
   // form expanded by default so the fields are right there to fill in. Once they
   // have at least one code, it starts collapsed behind the "Add a code" button.
@@ -389,12 +392,18 @@ export default function DiscountsSection({ promoCodes, sale, saleHistory = [], e
     let mounted = true;
     (async () => {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      // Admin mode passes the DJ whose discounts are being edited; otherwise use
+      // the signed-in user's own id.
+      let targetDjId = djId || '';
+      if (!targetDjId) {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+        targetDjId = user.id;
+      }
       const { data } = await supabase
         .from('bookings')
         .select('id, requester_id, requester_name, event_date, event_type, created_at, discount_code, discount_label, discount_amount, original_rate, currency')
-        .eq('dj_id', user.id)
+        .eq('dj_id', targetDjId)
         .not('discount_amount', 'is', null)
         .order('created_at', { ascending: false });
       if (!mounted) return;
