@@ -175,12 +175,19 @@ export default function HeaderHostMenu({ name, avatarUrl, isAdmin = false }: Hea
               <div className="hdr-dj-menu-sep" />
             </>
           )}
-          <Link href="/upcoming-events" className="hdr-dj-menu-item" role="menuitem" onClick={() => { setTimeout(() => setOpen(false), 0); }}>
-            <IconClock />Upcoming Events
-          </Link>
-          <Link href="/past-events" className="hdr-dj-menu-item" role="menuitem" onClick={() => { setTimeout(() => setOpen(false), 0); }}>
-            <IconArchive />Past Events
-          </Link>
+          {/* Upcoming / Past Events are a HOST concept (events they've booked).
+              The platform-admin account has none, so hide them for admin — they
+              only get the Admin Panel + Account Settings. */}
+          {!isAdmin && (
+            <>
+              <Link href="/upcoming-events" className="hdr-dj-menu-item" role="menuitem" onClick={() => { setTimeout(() => setOpen(false), 0); }}>
+                <IconClock />Upcoming Events
+              </Link>
+              <Link href="/past-events" className="hdr-dj-menu-item" role="menuitem" onClick={() => { setTimeout(() => setOpen(false), 0); }}>
+                <IconArchive />Past Events
+              </Link>
+            </>
+          )}
           <Link href="/account-settings" className="hdr-dj-menu-item" role="menuitem" onClick={() => { setTimeout(() => setOpen(false), 0); }}>
             <IconSettings />Account Settings
           </Link>
