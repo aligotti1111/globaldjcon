@@ -916,6 +916,128 @@ export async function setDjDiscountsAction(input: {
   return { success: true };
 }
 
+// Set a user's login password directly (admin reset). Uses the service-role
+// auth admin API — no email link, the new password works immediately.
+export async function setUserPasswordAction(input: {
+  user_id: string;
+  password: string;
+}): Promise<{ success: boolean; error?: string }> {
+  await requireAdmin();
+  if (!input.user_id) return { success: false, error: 'user_id required' };
+  const pw = (input.password || '').trim();
+  if (pw.length < 8) return { success: false, error: 'Password must be at least 8 characters.' };
+  const admin = createAdminClient() as unknown as SupabaseClient;
+  const { error } = await admin.auth.admin.updateUserById(input.user_id, { password: pw });
+  if (error) return { success: false, error: error.message };
+  return { success: true };
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// DJ BILLING (admin read-only view of a DJ's billing/subscription state)
+//
+// Combines what's stored on the users row (tier, status, period, Stripe ids,
+// Connect state, currency) with a live Stripe lookup of the card on file and
+// the current subscription, when a Stripe customer exists. All Stripe calls are
+// defensive — missing keys or ids just leave those fields blank.
+// ─────────────────────────────────────────────────────────────────────────
+
+export interface DjBillingInfo {
+  sub_tier: number | null;
+  sub_status: string | null;
+  sub_period_start: string | null;
+  sub_period_end: string | null;
+  cancel_at_period_end: boolean | null;
+  comp_tier: number | null;
+  comp_expires_at: string | null;
+  comp_source: string | null;
+  rate_currency: string | null;
+  stripe_customer_id: string | null;
+  stripe_subscription_id: string | null;
+  stripe_connect_id: string | null;
+  stripe_connect_ready: boolean | null;
+  // Live Stripe (best-effort).
+  card_brand: string | null;
+  card_last4: string | null;
+  card_exp: string | null;         // "MM/YYYY"
+  live_status: string | null;      // subscription.status from Stripe
+  live_period_end: string | null;  // ISO
+  live_cancel_at_period_end: boolean | null;
+  stripe_error: string | null;     // populated if the live lookup failed
+}
+
+export async function getDjBillingAction(input: {
+  user_id: string;
+}): Promise<{ success: boolean; info?: DjBillingInfo; error?: string }> {
+  await requireAdmin();
+  if (!input.user_id) return { success: false, error: 'user_id required' };
+  const admin = untyped(createAdminClient());
+  const { data, error } = await admin
+    .from('users')
+    .select('sub_tier, sub_status, sub_period_start, sub_period_end, cancel_at_period_end, comp_tier, comp_expires_at, comp_source, rate_currency, stripe_customer_id, stripe_subscription_id, stripe_connect_id, stripe_connect_ready')
+    .eq('id', input.user_id)
+    .maybeSingle();
+  if (error) return { success: false, error: error.message };
+  const r = (data as Record<string, unknown> | null) || {};
+
+  const info: DjBillingInfo = {
+    sub_tier: (r.sub_tier as number) ?? null,
+    sub_status: (r.sub_status as string) ?? null,
+    sub_period_start: (r.sub_period_start as string) ?? null,
+    sub_period_end: (r.sub_period_end as string) ?? null,
+    cancel_at_period_end: (r.cancel_at_period_end as boolean) ?? null,
+    comp_tier: (r.comp_tier as number) ?? null,
+    comp_expires_at: (r.comp_expires_at as string) ?? null,
+    comp_source: (r.comp_source as string) ?? null,
+    rate_currency: (r.rate_currency as string) ?? null,
+    stripe_customer_id: (r.stripe_customer_id as string) ?? null,
+    stripe_subscription_id: (r.stripe_subscription_id as string) ?? null,
+    stripe_connect_id: (r.stripe_connect_id as string) ?? null,
+    stripe_connect_ready: (r.stripe_connect_ready as boolean) ?? null,
+    card_brand: null, card_last4: null, card_exp: null,
+    live_status: null, live_period_end: null, live_cancel_at_period_end: null,
+    stripe_error: null,
+  };
+
+  // Live lookup — card on file + current subscription. Best-effort.
+  if (info.stripe_customer_id) {
+    try {
+      const stripe = getStripe();
+      // Card on file: the customer's default payment method, else the first card.
+      const cust = await stripe.customers.retrieve(info.stripe_customer_id, {
+        expand: ['invoice_settings.default_payment_method'],
+      });
+      if (cust && !('deleted' in cust && cust.deleted)) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        let pm: any = (cust as any).invoice_settings?.default_payment_method;
+        if (pm && typeof pm === 'string') pm = await stripe.paymentMethods.retrieve(pm);
+        if (!pm) {
+          const list = await stripe.paymentMethods.list({ customer: info.stripe_customer_id, type: 'card', limit: 1 });
+          pm = list.data[0];
+        }
+        if (pm?.card) {
+          info.card_brand = pm.card.brand ?? null;
+          info.card_last4 = pm.card.last4 ?? null;
+          info.card_exp = pm.card.exp_month && pm.card.exp_year
+            ? `${String(pm.card.exp_month).padStart(2, '0')}/${pm.card.exp_year}`
+            : null;
+        }
+      }
+      if (info.stripe_subscription_id) {
+        const sub = await stripe.subscriptions.retrieve(info.stripe_subscription_id);
+        info.live_status = sub.status ?? null;
+        info.live_cancel_at_period_end = sub.cancel_at_period_end ?? null;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const cpe = (sub as any).current_period_end as number | undefined;
+        info.live_period_end = cpe ? new Date(cpe * 1000).toISOString() : null;
+      }
+    } catch (e) {
+      info.stripe_error = e instanceof Error ? e.message : 'Stripe lookup failed';
+    }
+  }
+
+  return { success: true, info };
+}
+
 // ─────────────────────────────────────────────────────────────────────────
 // COMP CODES — platform "Subscription Promotions" v1 (comp codes only).
 // A code grants free access (tier for N months) when a DJ redeems it; no card,
