@@ -159,6 +159,9 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
   // stripe_connect_ready). Loaded on open; discounts are editable (reusing the
   // DJ-facing DiscountsSection), payment methods are shown read-only.
   const isDj = (user?.role || 'dj') === 'dj';
+  // Which section the sidebar nav has open. The modal shows one section at a
+  // time instead of one long scroll.
+  const [section, setSection] = useState<'profile' | 'contact' | 'access' | 'payments' | 'discounts'>('profile');
   const [discLoaded, setDiscLoaded] = useState(false);
   const [promoCodes, setPromoCodes] = useState<PromoCode[]>([]);
   const [sale, setSale] = useState<Sale>({});
@@ -343,6 +346,36 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
           {(user.name || user.venue_name || 'Account')} • {(user.role || '').toUpperCase()}
         </div>
 
+        {/* Two-column body: section nav on the left, the open section's fields
+            on the right. Replaces the old single long scroll. */}
+        <div className={styles.editLayout}>
+          {/* ── Section nav ───────────────────────────────────────── */}
+          <nav className={styles.editNav} aria-label="Account sections">
+            {([
+              { id: 'profile' as const, label: 'Profile', icon: 'ti-user' },
+              { id: 'contact' as const, label: 'Location & contact', icon: 'ti-map-pin' },
+              { id: 'access' as const, label: 'Subscription', icon: 'ti-crown' },
+              ...(isDj ? [
+                { id: 'payments' as const, label: 'Payments', icon: 'ti-receipt' },
+                { id: 'discounts' as const, label: 'Discounts', icon: 'ti-discount' },
+              ] : []),
+            ]).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setSection(t.id)}
+                className={`${styles.editNavItem} ${section === t.id ? styles.editNavItemActive : ''}`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </nav>
+
+          {/* ── Section pane ──────────────────────────────────────── */}
+          <div className={styles.editPane}>
+
+        {section === 'profile' && (
+        <>
         {/* Identity */}
         <div className={styles.formSectionLabel}>Identity</div>
         <div className={styles.formGrid}>
@@ -414,8 +447,45 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
               editable here — they're preserved on save unchanged. */}
         </div>
 
-        {/* Location */}
+        {/* Flags */}
         <div className={styles.formDivider} />
+        <div className={styles.formSectionLabel}>Flags</div>
+        <div className={styles.flagsRow}>
+          <label className={styles.flagLabel}>
+            <input
+              type="checkbox"
+              checked={claimed}
+              onChange={(e) => setClaimed(e.target.checked)}
+              style={{ accentColor: 'var(--admin)' }}
+            />
+            <span>Claimed</span>
+          </label>
+          <label className={styles.flagLabel}>
+            <input
+              type="checkbox"
+              checked={profilePrivate}
+              onChange={(e) => setProfilePrivate(e.target.checked)}
+              style={{ accentColor: 'var(--admin)' }}
+            />
+            <span>Profile Private (hidden from directory)</span>
+          </label>
+        </div>
+
+        {/* Bio */}
+        <div className={styles.formDivider} />
+        <div className={styles.formSectionLabel}>Bio</div>
+        <textarea
+          className={styles.formTextarea}
+          value={bio}
+          onChange={(e) => setBio(e.target.value)}
+          style={{ minHeight: '90px' }}
+        />
+        </>
+        )}
+
+        {section === 'contact' && (
+        <>
+        {/* Location */}
         <div className={styles.formSectionLabel}>Location</div>
         <div className={styles.formGrid}>
           <div className={styles.formGroup}>
@@ -464,16 +534,6 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
           )}
         </div>
 
-        {/* Bio */}
-        <div className={styles.formDivider} />
-        <div className={styles.formSectionLabel}>Bio</div>
-        <textarea
-          className={styles.formTextarea}
-          value={bio}
-          onChange={(e) => setBio(e.target.value)}
-          style={{ minHeight: '90px' }}
-        />
-
         {/* Contact */}
         <div className={styles.formDivider} />
         <div className={styles.formSectionLabel}>Contact</div>
@@ -507,34 +567,13 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
             <input className={styles.formInput} value={twitch} onChange={(e) => setTwitch(e.target.value)} />
           </div>
         </div>
+        </>
+        )}
 
-        {/* Flags */}
-        <div className={styles.formDivider} />
-        <div className={styles.formSectionLabel}>Flags</div>
-        <div className={styles.flagsRow}>
-          <label className={styles.flagLabel}>
-            <input
-              type="checkbox"
-              checked={claimed}
-              onChange={(e) => setClaimed(e.target.checked)}
-              style={{ accentColor: 'var(--admin)' }}
-            />
-            <span>Claimed</span>
-          </label>
-          <label className={styles.flagLabel}>
-            <input
-              type="checkbox"
-              checked={profilePrivate}
-              onChange={(e) => setProfilePrivate(e.target.checked)}
-              style={{ accentColor: 'var(--admin)' }}
-            />
-            <span>Profile Private (hidden from directory)</span>
-          </label>
-        </div>
-
+        {section === 'access' && (
+        <>
         {/* Subscription & access — shows what they're on + lets the admin grant
             free access or push the access date. The comp is part of the save. */}
-        <div className={styles.formDivider} />
         <div className={styles.formSectionLabel}>Subscription &amp; Access</div>
         {/* Current status line: paid subscription (with renewal date) or none. */}
         <p className={styles.formHint} style={{ marginTop: '-.25rem', marginBottom: '.15rem' }}>
@@ -634,12 +673,12 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
             </div>
           </>
         )}
+        </>
+        )}
 
-        {/* Payment methods accepted (DJs only, read-only) + booking discounts
-            (editable). Both read the DJ's own booking_settings / payment_methods. */}
-        {isDj && (
+        {/* Payment methods accepted (DJs only, read-only). */}
+        {isDj && section === 'payments' && (
           <>
-            <div className={styles.formDivider} />
             <div className={styles.formSectionLabel}>Payment Methods Accepted</div>
             {!discLoaded ? (
               <p className={styles.formHint} style={{ color: 'var(--muted)' }}>Loading…</p>
@@ -676,8 +715,12 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
                 </div>
               );
             })()}
+          </>
+        )}
 
-            <div className={styles.formDivider} />
+        {/* Booking discounts (DJs only, editable). */}
+        {isDj && section === 'discounts' && (
+          <>
             <div className={styles.formSectionLabel}>Booking Discounts</div>
             {!discLoaded ? (
               <p className={styles.formHint} style={{ color: 'var(--muted)' }}>Loading…</p>
@@ -690,6 +733,7 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
                   exclusions={exclusions}
                   currencySymbol={currencySymbol(rateCurrency)}
                   djId={user.id}
+                  embedded
                   onChange={onDiscountChange}
                 />
                 <div style={{ display: 'flex', alignItems: 'center', gap: '.8rem', marginTop: '.6rem' }}>
@@ -712,6 +756,9 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
             )}
           </>
         )}
+
+          </div>{/* end editPane */}
+        </div>{/* end editLayout */}
 
         {/* Save bar */}
         <div className={styles.editSaveBar}>
