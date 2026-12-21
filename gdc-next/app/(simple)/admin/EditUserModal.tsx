@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from 'react';
 import styles from './admin.module.css';
-import { updateUserAction, getUserEmailAction, grantCompAction, clearCompAction, getContractUsageAction, setContractUsageAction, getDjPayDiscountAction, setDjDiscountsAction, setUserPasswordAction, getDjBillingAction, type ContractUsageInfo, type DjBillingInfo } from './actions';
+import { updateUserAction, getUserEmailAction, grantCompAction, clearCompAction, getContractUsageAction, setContractUsageAction, getDjPayDiscountAction, setDjDiscountsAction, setUserPasswordAction, getDjBookingSettingsAction, type ContractUsageInfo, type BookingSettingRow } from './actions';
 import type { AdminUserRow } from './page';
 import { COUNTRIES, US_STATES, TRAVEL_DISTANCES } from '../../(main)/update-dj-profile/constants';
 import DiscountsSection from '../../(main)/update-dj-profile/DiscountsSection';
@@ -281,19 +281,19 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
     }
   }
 
-  // ── Billing (read-only Stripe + DB view) ─────────────────────────
-  const [billing, setBilling] = useState<DjBillingInfo | null>(null);
-  const [billingLoading, setBillingLoading] = useState(false);
-  const [billingLoaded, setBillingLoaded] = useState(false);
+  // ── Booking settings (read-only summary) ─────────────────────────
+  const [bookingRows, setBookingRows] = useState<BookingSettingRow[] | null>(null);
+  const [bookingLoading, setBookingLoading] = useState(false);
+  const [bookingLoaded, setBookingLoaded] = useState(false);
   useEffect(() => {
-    if (!user?.id || !isDj || billingLoaded || section !== 'billing') return;
-    setBillingLoading(true);
-    getDjBillingAction({ user_id: user.id }).then((r) => {
-      if (r.success && r.info) setBilling(r.info);
-      setBillingLoaded(true);
-      setBillingLoading(false);
+    if (!user?.id || !isDj || bookingLoaded || section !== 'billing') return;
+    setBookingLoading(true);
+    getDjBookingSettingsAction({ user_id: user.id }).then((r) => {
+      if (r.success && r.rows) setBookingRows(r.rows);
+      setBookingLoaded(true);
+      setBookingLoading(false);
     });
-  }, [user?.id, isDj, section, billingLoaded]);
+  }, [user?.id, isDj, section, bookingLoaded]);
 
   // Look up the email if it's missing or stale (no email passed in initialEmail)
   useEffect(() => {
@@ -434,7 +434,7 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
               { id: 'contact' as const, label: 'Location & contact', icon: 'ti-map-pin' },
               { id: 'access' as const, label: 'Subscription', icon: 'ti-crown' },
               ...(isDj ? [
-                { id: 'billing' as const, label: 'Billing', icon: 'ti-credit-card' },
+                { id: 'billing' as const, label: 'Booking Settings', icon: 'ti-credit-card' },
                 { id: 'payments' as const, label: 'Payments', icon: 'ti-receipt' },
                 { id: 'discounts' as const, label: 'Discounts', icon: 'ti-discount' },
               ] : []),
@@ -840,58 +840,36 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
         </>
         )}
 
-        {/* Billing (DJs only, read-only) — the DJ's subscription + Stripe state. */}
+        {/* Booking settings (DJs only, read-only) — the DJ's booking config. */}
         {isDj && section === 'billing' && (
           <>
-            <div className={styles.formSectionLabel}>Billing</div>
-            {billingLoading ? (
-              <p className={styles.formHint} style={{ color: 'var(--muted)' }}>Loading billing…</p>
-            ) : !billing ? (
-              <p className={styles.formHint} style={{ color: 'var(--muted)' }}>Couldn’t load billing.</p>
-            ) : (() => {
-              const b = billing;
-              const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleDateString() : '—');
-              const rows: { label: string; value: React.ReactNode }[] = [
-                { label: 'Plan', value: planLabel(b.sub_tier) },
-                { label: 'Status', value: statusLabel(b.sub_status) },
-                { label: 'Current period', value: `${fmtDate(b.sub_period_start)} – ${fmtDate(b.sub_period_end)}` },
-                { label: 'Cancels at period end', value: b.cancel_at_period_end ? 'Yes' : 'No' },
-                { label: 'Free access (comp)', value: b.comp_tier && b.comp_expires_at ? `${planLabel(b.comp_tier)} through ${fmtDate(b.comp_expires_at)}` : '—' },
-                { label: 'Currency', value: (b.rate_currency || 'USD').toUpperCase() },
-                { label: 'Card on file', value: b.card_brand && b.card_last4 ? `${b.card_brand.toUpperCase()} •••• ${b.card_last4}${b.card_exp ? ` · exp ${b.card_exp}` : ''}` : (b.stripe_customer_id ? 'None on file' : '—') },
-                { label: 'Live subscription', value: b.live_status ? `${statusLabel(b.live_status)}${b.live_period_end ? ` · renews ${fmtDate(b.live_period_end)}` : ''}${b.live_cancel_at_period_end ? ' · cancelling' : ''}` : '—' },
-                { label: 'Stripe customer', value: b.stripe_customer_id || '—' },
-                { label: 'Stripe subscription', value: b.stripe_subscription_id || '—' },
-                { label: 'Connect account', value: b.stripe_connect_id ? `${b.stripe_connect_id}${b.stripe_connect_ready ? ' · ready' : ' · not ready'}` : 'Not connected' },
-              ];
-              return (
-                <>
-                  {b.stripe_error && (
-                    <p className={styles.formHint} style={{ color: '#ffb020' }}>
-                      Live Stripe lookup failed ({b.stripe_error}). Showing stored values only.
-                    </p>
-                  )}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 0, marginTop: '.25rem' }}>
-                    {rows.map((r) => (
-                      <div
-                        key={r.label}
-                        style={{
-                          display: 'flex', justifyContent: 'space-between', gap: '1rem',
-                          padding: '.55rem 0', borderBottom: '1px solid var(--border, rgba(255,255,255,.1))',
-                          fontSize: '.84rem',
-                        }}
-                      >
-                        <span style={{ color: 'var(--muted,#8a8aa0)' }}>{r.label}</span>
-                        <span style={{ color: 'var(--white,#fff)', textAlign: 'right', wordBreak: 'break-all' }}>{r.value}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <p className={styles.formHint} style={{ color: 'var(--muted)', marginTop: '.6rem' }}>
-                    Read-only. To change the plan or access date, use the Subscription section.
-                  </p>
-                </>
-              );
-            })()}
+            <div className={styles.formSectionLabel}>Booking Settings</div>
+            {bookingLoading ? (
+              <p className={styles.formHint} style={{ color: 'var(--muted)' }}>Loading booking settings…</p>
+            ) : !bookingRows ? (
+              <p className={styles.formHint} style={{ color: 'var(--muted)' }}>Couldn’t load booking settings.</p>
+            ) : (
+              <>
+                <div style={{ marginTop: '.25rem' }}>
+                  {bookingRows.map((r) => (
+                    <div
+                      key={r.label}
+                      style={{
+                        display: 'flex', justifyContent: 'space-between', gap: '1rem',
+                        padding: '.55rem 0', borderBottom: '1px solid var(--border, rgba(255,255,255,.1))',
+                        fontSize: '.84rem',
+                      }}
+                    >
+                      <span style={{ color: 'var(--muted,#8a8aa0)' }}>{r.label}</span>
+                      <span style={{ color: 'var(--white,#fff)', textAlign: 'right', wordBreak: 'break-word' }}>{r.value}</span>
+                    </div>
+                  ))}
+                </div>
+                <p className={styles.formHint} style={{ color: 'var(--muted)', marginTop: '.6rem' }}>
+                  Read-only summary. Rates, packages and the full booking config are edited by the DJ in their own Booking Settings.
+                </p>
+              </>
+            )}
           </>
         )}
 
