@@ -186,6 +186,8 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
       setRateCurrency(r.info.rate_currency || 'USD');
       setPayMethods((r.info.payment_methods as PaymentMethod[]) || []);
       setCardReady(!!r.info.stripe_connect_ready);
+      // Show the current banner (the list row may not carry banner_url).
+      if (r.info.banner_url) setBannerUrl(r.info.banner_url);
       setDiscLoaded(true);
     });
     return () => { cancelled = true; };
