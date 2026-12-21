@@ -346,6 +346,10 @@ export default function BookingsTab() {
   const [djTypeFilter, setDjTypeFilter] = useState<'all' | 'mobile' | 'club'>('all');
   const [subFilter, setSubFilter] = useState<string>('all');
   const [whenFilter, setWhenFilter] = useState<'all' | 'upcoming' | 'past'>('all');
+  // A specific event date (YYYY-MM-DD) and the result order. Both work ALONGSIDE
+  // the search box and every other filter — nothing resets the others.
+  const [onDate, setOnDate] = useState<string>('');
+  const [sortOrder, setSortOrder] = useState<'recent' | 'date_asc' | 'date_desc'>('recent');
   // Full list of mobile event types (loaded once), so the sub-filter is complete
   // regardless of which page is showing.
   const [eventTypeOptions, setEventTypeOptions] = useState<string[]>([]);
@@ -370,6 +374,8 @@ export default function BookingsTab() {
         eventTypes,
         venueBucket: djTypeFilter === 'club' ? (subFilter as 'all' | 'club' | 'bar' | 'other') : 'all',
         when: whenFilter,
+        on: onDate || undefined,
+        sort: sortOrder,
       });
       if (mine === seq.current) { setRows(res.rows); setTotal(res.total); }
     } catch (e) {
@@ -377,10 +383,10 @@ export default function BookingsTab() {
     } finally {
       if (mine === seq.current) setLoading(false);
     }
-  }, [query, djTypeFilter, subFilter, whenFilter, eventTypeOptions]);
+  }, [query, djTypeFilter, subFilter, whenFilter, onDate, sortOrder, eventTypeOptions]);
 
   // Any filter/search change resets to page 0. The effect below then re-fetches.
-  useEffect(() => { setPage(0); }, [query, djTypeFilter, subFilter, whenFilter]);
+  useEffect(() => { setPage(0); }, [query, djTypeFilter, subFilter, whenFilter, onDate, sortOrder]);
 
   // Debounced fetch on filter/page change (also runs on mount).
   useEffect(() => {
@@ -462,11 +468,28 @@ export default function BookingsTab() {
           secondary filter, plus a date filter. */}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14, alignItems: 'center' }}>
         <label style={{ fontSize: '.72rem', letterSpacing: '.06em', textTransform: 'uppercase', color: '#9a9ab0' }}>Sort</label>
+        <select style={selectStyle} value={sortOrder} onChange={(e) => setSortOrder(e.target.value as 'recent' | 'date_asc' | 'date_desc')}>
+          <option value="recent">Newest added</option>
+          <option value="date_desc">Event date — latest first</option>
+          <option value="date_asc">Event date — soonest first</option>
+        </select>
         <select style={selectStyle} value={whenFilter} onChange={(e) => setWhenFilter(e.target.value as 'all' | 'upcoming' | 'past')}>
           <option value="all">All dates</option>
           <option value="upcoming">Upcoming</option>
           <option value="past">Past</option>
         </select>
+        {/* Jump to a specific event date. Works with the search box + every
+            other filter at once. */}
+        <input
+          type="date"
+          style={{ ...selectStyle, minWidth: 0 }}
+          value={onDate}
+          onChange={(e) => setOnDate(e.target.value)}
+          aria-label="Event date"
+        />
+        {onDate && (
+          <button type="button" style={{ ...pencilBtn }} onClick={() => setOnDate('')}>Clear date</button>
+        )}
         <select
           style={selectStyle}
           value={djTypeFilter}
@@ -523,6 +546,7 @@ export default function BookingsTab() {
                   {r.eventType && <span style={chip}>{r.eventType}</span>}
                   {r.bookingType && <span style={chip}>{r.bookingType}</span>}
                   {r.status && <span style={chip}>{r.status}</span>}
+                  {r.venueName && <span style={chip}>{r.venueName}</span>}
                 </div>
                 <div style={{ fontSize: '.82rem', color: '#c9c9d6' }}>
                   DJ: <b style={{ color: '#fff' }}>{r.djName}</b> · {r.djEmail}
