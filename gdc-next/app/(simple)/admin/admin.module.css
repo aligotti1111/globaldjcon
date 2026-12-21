@@ -508,7 +508,62 @@
   max-height: 88vh;
   overflow-y: auto;
 }
+.editModalBox { max-width: 860px; }
 .credsModalBox { max-width: 500px; }
+
+/* Edit Account — section nav (left) + section pane (right). Replaces the old
+   single long scroll. */
+.editLayout {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+.editNav {
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+  position: sticky;
+  top: 0;
+}
+.editNavItem {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  padding: .6rem .75rem;
+  font-size: .82rem;
+  font-weight: 600;
+  letter-spacing: .01em;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background .12s ease, color .12s ease, border-color .12s ease;
+}
+.editNavItem:hover {
+  color: var(--white);
+  background: rgba(255, 255, 255, .04);
+}
+.editNavItemActive,
+.editNavItemActive:hover {
+  color: var(--white);
+  background: color-mix(in srgb, var(--admin) 16%, transparent);
+  border-color: color-mix(in srgb, var(--admin) 45%, transparent);
+}
+.editPane {
+  min-width: 0;
+}
+
+@media (max-width: 680px) {
+  .editLayout { grid-template-columns: 1fr; }
+  .editNav {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .editNavItem { width: auto; }
+}
 
 .modalHeader {
   display: flex;
