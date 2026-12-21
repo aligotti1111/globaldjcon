@@ -850,6 +850,8 @@ export interface DjPayDiscountInfo {
   // Payment rails.
   payment_methods: unknown[];
   stripe_connect_ready: boolean;
+  // Current public profile banner (so the admin modal can show it).
+  banner_url: string | null;
 }
 
 // Read a DJ's discount settings + accepted payment methods for the admin modal.
@@ -861,7 +863,7 @@ export async function getDjPayDiscountAction(input: {
   const admin = untyped(createAdminClient());
   const { data, error } = await admin
     .from('users')
-    .select('booking_settings, payment_methods, stripe_connect_ready')
+    .select('booking_settings, payment_methods, stripe_connect_ready, banner_url')
     .eq('id', input.user_id)
     .maybeSingle();
   if (error) return { success: false, error: error.message };
@@ -877,6 +879,7 @@ export async function getDjPayDiscountAction(input: {
       rate_currency: typeof settings.rate_currency === 'string' ? settings.rate_currency : 'USD',
       payment_methods: Array.isArray(row.payment_methods) ? (row.payment_methods as unknown[]) : [],
       stripe_connect_ready: row.stripe_connect_ready === true,
+      banner_url: typeof row.banner_url === 'string' ? row.banner_url : null,
     },
   };
 }
