@@ -350,6 +350,7 @@ export default function BookingsTab() {
   // search box and the DJ-type filter.
   const [dateMode, setDateMode] = useState<'all' | 'upcoming' | 'past' | 'on'>('all');
   const [onDate, setOnDate] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'confirmed' | 'unconfirmed' | 'cancelled'>('all');
   // Derive the server params from the single date control. Each window carries a
   // sensible order (upcoming → soonest first, past → most recent first).
   const dateParams = ((): { when: 'all' | 'upcoming' | 'past'; sort: 'recent' | 'date_asc' | 'date_desc'; on?: string } => {
@@ -386,6 +387,7 @@ export default function BookingsTab() {
         when: dateParams.when,
         on: dateParams.on,
         sort: dateParams.sort,
+        status: statusFilter,
       });
       if (mine === seq.current) { setRows(res.rows); setTotal(res.total); }
     } catch (e) {
@@ -393,10 +395,10 @@ export default function BookingsTab() {
     } finally {
       if (mine === seq.current) setLoading(false);
     }
-  }, [query, djTypeFilter, subFilter, dateParams.when, dateParams.on, dateParams.sort, eventTypeOptions]);
+  }, [query, djTypeFilter, subFilter, dateParams.when, dateParams.on, dateParams.sort, statusFilter, eventTypeOptions]);
 
   // Any filter/search change resets to page 0. The effect below then re-fetches.
-  useEffect(() => { setPage(0); }, [query, djTypeFilter, subFilter, dateMode, onDate]);
+  useEffect(() => { setPage(0); }, [query, djTypeFilter, subFilter, dateMode, onDate, statusFilter]);
 
   // Debounced fetch on filter/page change (also runs on mount).
   useEffect(() => {
@@ -517,6 +519,19 @@ export default function BookingsTab() {
             {subOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         )}
+
+        {/* Status bucket — confirmed (approved) / unconfirmed (pending, denied) /
+            cancelled. ANDs with the search box + every other filter. */}
+        <select
+          style={selectStyle}
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as 'all' | 'confirmed' | 'unconfirmed' | 'cancelled')}
+        >
+          <option value="all">All statuses</option>
+          <option value="confirmed">Confirmed</option>
+          <option value="unconfirmed">Unconfirmed</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
 
         {/* ONE date control — All / Upcoming / Past / Specific date. "Specific
             date" reveals the calendar. Works with the search box + DJ type. */}
@@ -651,8 +666,10 @@ export default function BookingsTab() {
                     </div>
 
                     {/* Admin cancel — the one admin action that DOES email both
-                        sides. Hidden once the booking is already cancelled. */}
-                    {r.status !== 'cancelled' && (
+                        sides. Only on a CONFIRMED (approved) booking: nothing to
+                        cancel on an unconfirmed (pending/denied) or already-
+                        cancelled one. */}
+                    {r.status === 'approved' && (
                       <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,.08)' }}>
                         <button
                           type="button"
