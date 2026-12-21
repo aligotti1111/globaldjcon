@@ -14,7 +14,10 @@
 // { admin:true }, which applies changes immediately and emails NO ONE.
 
 import { requireAdmin } from '@/lib/supabase/admin-auth';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { createAdminClient, resolveUserEmail } from '@/lib/supabase/admin';
+import { Resend } from 'resend';
+import { FROM } from '@/lib/emails/constants';
+import { emailTemplate } from '@/lib/emails/layout';
 import { canUsePro } from '@/lib/access';
 import { parseBookingSettings } from '@/app/(main)/[slug]/bookingSettings';
 import { plannerProgress } from '@/lib/planner';
@@ -453,5 +456,65 @@ export async function updateWeddingExtras(bookingId: string, input: WeddingExtra
 
   const { error } = await admin.from('bookings').update(upd as never).eq('id', bookingId);
   if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+// Admin-cancel a booking. Sets it to 'cancelled' (same state the normal flow
+// lands in), emails BOTH the DJ and the host, and needs no reason. Idempotent:
+// an already-cancelled booking just returns ok. Admin-only.
+export async function adminCancelBooking(bookingId: string): Promise<{ ok: boolean; error?: string }> {
+  await requireAdmin();
+  const admin = createAdminClient() as unknown as SupabaseClient;
+
+  const { data: bData } = await admin
+    .from('bookings')
+    .select('id, dj_id, requester_id, host_email, requester_name, venue_name, event_date, start_time, end_time, status')
+    .eq('id', bookingId)
+    .maybeSingle();
+  const b = bData as {
+    id: string; dj_id: string | null; requester_id: string | null; host_email: string | null;
+    requester_name: string | null; venue_name: string | null; event_date: string | null;
+    start_time: string | null; end_time: string | null; status: string | null;
+  } | null;
+  if (!b) return { ok: false, error: 'Booking not found.' };
+  if (b.status === 'cancelled') return { ok: true };
+
+  const nowIso = new Date().toISOString();
+  const { error } = await admin
+    .from('bookings')
+    .update({
+      status: 'cancelled',
+      cancel_status: 'accepted',
+      cancel_requested_by: 'admin',
+      cancel_requested_at: nowIso,
+      cancel_responded_at: nowIso,
+      updated_at: nowIso,
+    } as unknown as never)
+    .eq('id', bookingId);
+  if (error) return { ok: false, error: error.message };
+
+  // Notify both sides (best-effort — a failed email never fails the cancel).
+  try {
+    if (process.env.RESEND_API_KEY) {
+      const resend = new Resend(process.env.RESEND_API_KEY);
+      const dateStr = b.event_date
+        ? new Date(`${b.event_date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+        : '';
+      const where = (b.venue_name || '').trim();
+      const line = `A booking${dateStr ? ` for ${dateStr}` : ''}${where ? ` at ${where}` : ''} has been cancelled by Global DJ Connect.`;
+      const djEmail = b.dj_id ? await resolveUserEmail(b.dj_id) : null;
+      const hostEmail = (b.host_email || '').trim() || (b.requester_id ? await resolveUserEmail(b.requester_id) : null);
+      const body = (who: string) => emailTemplate(
+        `<h1 style="margin:0 0 10px;font-size:20px;color:#111;">Booking cancelled</h1>
+<p style="margin:0;color:#333;font-size:15px;line-height:1.6;">Hi ${who}, ${line} If you believe this was a mistake, reply to this email and we'll help.</p>`,
+      );
+      if (djEmail) { try { await resend.emails.send({ from: FROM, to: djEmail, subject: `Booking cancelled${dateStr ? ` — ${dateStr}` : ''}`, html: body('there') }); } catch { /* non-fatal */ } }
+      if (hostEmail && hostEmail !== djEmail) {
+        const hostName = (b.requester_name || '').trim().split(' ')[0] || 'there';
+        try { await resend.emails.send({ from: FROM, to: hostEmail, subject: `Booking cancelled${dateStr ? ` — ${dateStr}` : ''}`, html: body(hostName) }); } catch { /* non-fatal */ }
+      }
+    }
+  } catch { /* non-fatal */ }
+
   return { ok: true };
 }
