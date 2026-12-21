@@ -161,7 +161,7 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
   const isDj = (user?.role || 'dj') === 'dj';
   // Which section the sidebar nav has open. The modal shows one section at a
   // time instead of one long scroll.
-  const [section, setSection] = useState<'profile' | 'contact' | 'access' | 'billing' | 'payments' | 'discounts'>('profile');
+  const [section, setSection] = useState<'profile' | 'contact' | 'access' | 'billing' | 'rates' | 'payments' | 'discounts'>('profile');
   const [discLoaded, setDiscLoaded] = useState(false);
   const [promoCodes, setPromoCodes] = useState<PromoCode[]>([]);
   const [sale, setSale] = useState<Sale>({});
@@ -289,13 +289,14 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
   const [bkSaving, setBkSaving] = useState(false);
   const [bkMsg, setBkMsg] = useState<{ msg: string; ok: boolean } | null>(null);
   useEffect(() => {
-    if (!user?.id || !isDj || bkLoaded || section !== 'billing') return;
+    if (!user?.id || !isDj || bkLoaded || (section !== 'billing' && section !== 'rates')) return;
     setBkLoading(true);
     getDjBookingSettingsAction({ user_id: user.id }).then((r) => {
       if (r.success && r.data) setBk(r.data);
       setBkLoaded(true);
       setBkLoading(false);
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, isDj, section, bkLoaded]);
   function patchBk(p: Partial<DjBookingSettingsData>) {
     setBk((cur) => (cur ? { ...cur, ...p } : cur));
@@ -452,6 +453,7 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
               { id: 'access' as const, label: 'Subscription', icon: 'ti-crown' },
               ...(isDj ? [
                 { id: 'billing' as const, label: 'Booking Settings', icon: 'ti-credit-card' },
+                { id: 'rates' as const, label: 'Packages & Prices', icon: 'ti-currency-dollar' },
                 { id: 'payments' as const, label: 'Payments', icon: 'ti-receipt' },
                 { id: 'discounts' as const, label: 'Discounts', icon: 'ti-discount' },
               ] : []),
@@ -857,7 +859,9 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
         </>
         )}
 
-        {/* Booking settings (DJs only, editable). */}
+        {/* Booking Settings (DJs only) — mirrors the DJ Settings tab:
+            booking window, max per day, deposit, contract, tax, partial fill.
+            Rates/equipment live on the Packages & Prices tab. */}
         {isDj && section === 'billing' && (
           <>
             <div className={styles.formSectionLabel}>Booking Settings</div>
@@ -865,9 +869,7 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
               <p className={styles.formHint} style={{ color: 'var(--muted)' }}>Loading booking settings…</p>
             ) : !bk ? (
               <p className={styles.formHint} style={{ color: 'var(--muted)' }}>Couldn’t load booking settings.</p>
-            ) : (() => {
-              const isMobile = bk.dj_type === 'mobile';
-              return (
+            ) : (
               <>
                 <div className={styles.formGrid}>
                   <div className={styles.formGroup} style={{ gridColumn: '1/-1' }}>
@@ -876,111 +878,21 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
                       <span>Booking enabled</span>
                     </label>
                   </div>
+                  <div className={styles.formGroup}>
+                    <label className={styles.formLabel}>How far in advance (months)</label>
+                    <input className={styles.formInput} type="number" min={1} value={bk.window_months ?? ''} onChange={(e) => patchBk({ window_months: e.target.value === '' ? null : Number(e.target.value) })} />
+                  </div>
+                  <div className={styles.formGroup}>
+                    <label className={styles.formLabel}>Max bookings per day</label>
+                    <input className={styles.formInput} type="number" min={1} value={bk.bookings_per_day ?? ''} onChange={(e) => patchBk({ bookings_per_day: e.target.value === '' ? null : Number(e.target.value) })} />
+                  </div>
+                  <div className={styles.formGroup}>
+                    <label className={styles.formLabel}>Require deposit (%)</label>
+                    <input className={styles.formInput} type="number" min={0} max={100} value={bk.deposit_pct ?? ''} onChange={(e) => patchBk({ deposit_pct: e.target.value === '' ? null : Number(e.target.value) })} />
+                    <p className={styles.formHint}>0 = no deposit.</p>
+                  </div>
                 </div>
 
-                {isMobile ? (
-                  <>
-                    <div className={styles.formDivider} />
-                    <div className={styles.formSectionLabel}>Mobile</div>
-                    <div className={styles.formGrid}>
-                      <div className={styles.formGroup}>
-                        <label className={styles.formLabel}>Deposit (%)</label>
-                        <input className={styles.formInput} type="number" min={0} max={100} value={bk.mob_deposit_pct ?? ''} onChange={(e) => patchBk({ mob_deposit_pct: e.target.value === '' ? null : Number(e.target.value) })} />
-                      </div>
-                      <div className={styles.formGroup}>
-                        <label className={styles.formLabel}>Bookings per day</label>
-                        <input className={styles.formInput} type="number" min={1} value={bk.mob_bookings_per_day ?? ''} onChange={(e) => patchBk({ mob_bookings_per_day: e.target.value === '' ? null : Number(e.target.value) })} />
-                      </div>
-                      <div className={styles.formGroup}>
-                        <label className={styles.formLabel}>Booking window (months)</label>
-                        <input className={styles.formInput} type="number" min={1} value={bk.mob_booking_window ?? ''} onChange={(e) => patchBk({ mob_booking_window: e.target.value === '' ? null : Number(e.target.value) })} />
-                      </div>
-                    </div>
-                    <p className={styles.formHint} style={{ color: 'var(--muted)' }}>
-                      Packages: {bk.packages_summary} · Add-ons: {bk.addons_count || 'None'}. These, and per-date pricing, are edited by the DJ.
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <div className={styles.formDivider} />
-                    <div className={styles.formSectionLabel}>Rates</div>
-                    <div className={styles.formGrid}>
-                      <div className={styles.formGroup}>
-                        <label className={styles.formLabel}>Rate type</label>
-                        <select className={styles.formSelect} value={bk.global_rate_type} onChange={(e) => patchBk({ global_rate_type: e.target.value })}>
-                          <option value="flat">Flat</option>
-                          <option value="hourly">Hourly</option>
-                          <option value="offers">Open to offers</option>
-                        </select>
-                      </div>
-                    </div>
-                    {bk.global_rate_type === 'hourly' ? (
-                      <div className={styles.formGrid}>
-                        <div className={styles.formGroup}>
-                          <label className={styles.formLabel}>Hourly · full system</label>
-                          <input className={styles.formInput} type="number" min={0} value={bk.rate_hourly_with_system ?? ''} onChange={(e) => patchBk({ rate_hourly_with_system: e.target.value === '' ? null : Number(e.target.value) })} />
-                        </div>
-                        <div className={styles.formGroup}>
-                          <label className={styles.formLabel}>Hourly · decks only</label>
-                          <input className={styles.formInput} type="number" min={0} value={bk.rate_hourly_with_decks ?? ''} onChange={(e) => patchBk({ rate_hourly_with_decks: e.target.value === '' ? null : Number(e.target.value) })} />
-                        </div>
-                        <div className={styles.formGroup}>
-                          <label className={styles.formLabel}>Hourly · no equipment</label>
-                          <input className={styles.formInput} type="number" min={0} value={bk.rate_hourly_no_equip ?? ''} onChange={(e) => patchBk({ rate_hourly_no_equip: e.target.value === '' ? null : Number(e.target.value) })} />
-                        </div>
-                      </div>
-                    ) : bk.global_rate_type !== 'offers' ? (
-                      <div className={styles.formGrid}>
-                        <div className={styles.formGroup}>
-                          <label className={styles.formLabel}>Rate · full system</label>
-                          <input className={styles.formInput} type="number" min={0} value={bk.rate_with_system ?? ''} onChange={(e) => patchBk({ rate_with_system: e.target.value === '' ? null : Number(e.target.value) })} />
-                        </div>
-                        <div className={styles.formGroup}>
-                          <label className={styles.formLabel}>Rate · decks only</label>
-                          <input className={styles.formInput} type="number" min={0} value={bk.rate_with_decks ?? ''} onChange={(e) => patchBk({ rate_with_decks: e.target.value === '' ? null : Number(e.target.value) })} />
-                        </div>
-                        <div className={styles.formGroup}>
-                          <label className={styles.formLabel}>Rate · no equipment</label>
-                          <input className={styles.formInput} type="number" min={0} value={bk.rate_no_equip ?? ''} onChange={(e) => patchBk({ rate_no_equip: e.target.value === '' ? null : Number(e.target.value) })} />
-                        </div>
-                      </div>
-                    ) : null}
-
-                    <div className={styles.formDivider} />
-                    <div className={styles.formSectionLabel}>Availability</div>
-                    <div className={styles.formGrid}>
-                      <div className={styles.formGroup}>
-                        <label className={styles.formLabel}>Bookings per day</label>
-                        <input className={styles.formInput} type="number" min={1} value={bk.club_bookings_per_day ?? ''} onChange={(e) => patchBk({ club_bookings_per_day: e.target.value === '' ? null : Number(e.target.value) })} />
-                      </div>
-                      <div className={styles.formGroup}>
-                        <label className={styles.formLabel}>Booking window (months)</label>
-                        <input className={styles.formInput} type="number" min={1} value={bk.booking_window_months ?? ''} onChange={(e) => patchBk({ booking_window_months: e.target.value === '' ? null : Number(e.target.value) })} />
-                      </div>
-                      <div className={styles.formGroup}>
-                        <label className={styles.formLabel}>Equipment</label>
-                        <select className={styles.formSelect} value={bk.equip} onChange={(e) => patchBk({ equip: e.target.value as DjBookingSettingsData['equip'] })}>
-                          <option value="">—</option>
-                          <option value="full">Provides full system</option>
-                          <option value="decks">Provides decks only</option>
-                          <option value="none">Needs venue equipment</option>
-                        </select>
-                      </div>
-                    </div>
-                    <div className={styles.flagsRow} style={{ marginTop: '.4rem' }}>
-                      <label className={styles.flagLabel}>
-                        <input type="checkbox" checked={bk.rider_enabled} onChange={(e) => patchBk({ rider_enabled: e.target.checked })} style={{ accentColor: 'var(--admin)' }} />
-                        <span>Rider step</span>
-                      </label>
-                      <label className={styles.flagLabel}>
-                        <input type="checkbox" checked={bk.guestlist_enabled} onChange={(e) => patchBk({ guestlist_enabled: e.target.checked })} style={{ accentColor: 'var(--admin)' }} />
-                        <span>Guest list step</span>
-                      </label>
-                    </div>
-                  </>
-                )}
-
-                {/* Shared settings — mirror the DJ Settings page. */}
                 <div className={styles.formDivider} />
                 <div className={styles.formSectionLabel}>Options</div>
                 <div className={styles.flagsRow} style={{ marginBottom: '.4rem' }}>
@@ -1010,29 +922,116 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
                   </label>
                 </div>
 
-                <p className={styles.formHint} style={{ color: 'var(--muted)', marginTop: '.5rem' }}>
-                  Active sale: {bk.sale_percent > 0 ? `${bk.sale_percent}% off` : 'None'} · Promo codes: {bk.promo_count || 'None'} (edit in Discounts).
-                </p>
-
                 <div style={{ display: 'flex', alignItems: 'center', gap: '.8rem', marginTop: '.6rem' }}>
-                  <button
-                    type="button"
-                    onClick={saveBk}
-                    disabled={!bkDirty || bkSaving}
-                    className={`${styles.btn} ${styles.btnAdmin}`}
-                    style={(!bkDirty || bkSaving) ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
-                  >
+                  <button type="button" onClick={saveBk} disabled={!bkDirty || bkSaving} className={`${styles.btn} ${styles.btnAdmin}`} style={(!bkDirty || bkSaving) ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
                     {bkSaving ? 'Saving…' : 'Save Booking Settings'}
                   </button>
                   {bkMsg && (
-                    <span className={styles.formHint} style={{ margin: 0, color: bkMsg.ok ? 'var(--neon,#00e0a4)' : '#ff6b6b' }}>
-                      {bkMsg.msg}
-                    </span>
+                    <span className={styles.formHint} style={{ margin: 0, color: bkMsg.ok ? 'var(--neon,#00e0a4)' : '#ff6b6b' }}>{bkMsg.msg}</span>
                   )}
                 </div>
               </>
-              );
-            })()}
+            )}
+          </>
+        )}
+
+        {/* Packages & Prices (DJs only) — rates + equipment (club) or packages
+            summary (mobile). Shares the same Save as Booking Settings. */}
+        {isDj && section === 'rates' && (
+          <>
+            <div className={styles.formSectionLabel}>Packages &amp; Prices</div>
+            {bkLoading ? (
+              <p className={styles.formHint} style={{ color: 'var(--muted)' }}>Loading…</p>
+            ) : !bk ? (
+              <p className={styles.formHint} style={{ color: 'var(--muted)' }}>Couldn’t load.</p>
+            ) : bk.dj_type === 'mobile' ? (
+              <>
+                <p className={styles.formHint} style={{ color: 'var(--muted)', marginTop: '.25rem' }}>
+                  Packages: {bk.packages_summary} · Add-ons: {bk.addons_count || 'None'}.
+                </p>
+                <p className={styles.formHint} style={{ color: 'var(--muted)' }}>
+                  Mobile packages, add-ons and per-date pricing are rich editors the DJ manages on their own Packages &amp; Prices tab.
+                </p>
+              </>
+            ) : (
+              <>
+                <div className={styles.formSectionLabel}>Rates</div>
+                <div className={styles.formGrid}>
+                  <div className={styles.formGroup}>
+                    <label className={styles.formLabel}>Rate type</label>
+                    <select className={styles.formSelect} value={bk.global_rate_type} onChange={(e) => patchBk({ global_rate_type: e.target.value })}>
+                      <option value="flat">Flat</option>
+                      <option value="hourly">Hourly</option>
+                      <option value="offers">Open to offers</option>
+                    </select>
+                  </div>
+                </div>
+                {bk.global_rate_type === 'hourly' ? (
+                  <div className={styles.formGrid}>
+                    <div className={styles.formGroup}>
+                      <label className={styles.formLabel}>Hourly · full system</label>
+                      <input className={styles.formInput} type="number" min={0} value={bk.rate_hourly_with_system ?? ''} onChange={(e) => patchBk({ rate_hourly_with_system: e.target.value === '' ? null : Number(e.target.value) })} />
+                    </div>
+                    <div className={styles.formGroup}>
+                      <label className={styles.formLabel}>Hourly · decks only</label>
+                      <input className={styles.formInput} type="number" min={0} value={bk.rate_hourly_with_decks ?? ''} onChange={(e) => patchBk({ rate_hourly_with_decks: e.target.value === '' ? null : Number(e.target.value) })} />
+                    </div>
+                    <div className={styles.formGroup}>
+                      <label className={styles.formLabel}>Hourly · no equipment</label>
+                      <input className={styles.formInput} type="number" min={0} value={bk.rate_hourly_no_equip ?? ''} onChange={(e) => patchBk({ rate_hourly_no_equip: e.target.value === '' ? null : Number(e.target.value) })} />
+                    </div>
+                  </div>
+                ) : bk.global_rate_type !== 'offers' ? (
+                  <div className={styles.formGrid}>
+                    <div className={styles.formGroup}>
+                      <label className={styles.formLabel}>Rate · full system</label>
+                      <input className={styles.formInput} type="number" min={0} value={bk.rate_with_system ?? ''} onChange={(e) => patchBk({ rate_with_system: e.target.value === '' ? null : Number(e.target.value) })} />
+                    </div>
+                    <div className={styles.formGroup}>
+                      <label className={styles.formLabel}>Rate · decks only</label>
+                      <input className={styles.formInput} type="number" min={0} value={bk.rate_with_decks ?? ''} onChange={(e) => patchBk({ rate_with_decks: e.target.value === '' ? null : Number(e.target.value) })} />
+                    </div>
+                    <div className={styles.formGroup}>
+                      <label className={styles.formLabel}>Rate · no equipment</label>
+                      <input className={styles.formInput} type="number" min={0} value={bk.rate_no_equip ?? ''} onChange={(e) => patchBk({ rate_no_equip: e.target.value === '' ? null : Number(e.target.value) })} />
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className={styles.formDivider} />
+                <div className={styles.formSectionLabel}>Equipment</div>
+                <div className={styles.formGrid}>
+                  <div className={styles.formGroup}>
+                    <label className={styles.formLabel}>What the DJ provides</label>
+                    <select className={styles.formSelect} value={bk.equip} onChange={(e) => patchBk({ equip: e.target.value as DjBookingSettingsData['equip'] })}>
+                      <option value="">—</option>
+                      <option value="full">Provides full system</option>
+                      <option value="decks">Provides decks only</option>
+                      <option value="none">Needs venue equipment</option>
+                    </select>
+                  </div>
+                </div>
+                <div className={styles.flagsRow} style={{ marginTop: '.4rem' }}>
+                  <label className={styles.flagLabel}>
+                    <input type="checkbox" checked={bk.rider_enabled} onChange={(e) => patchBk({ rider_enabled: e.target.checked })} style={{ accentColor: 'var(--admin)' }} />
+                    <span>Rider step</span>
+                  </label>
+                  <label className={styles.flagLabel}>
+                    <input type="checkbox" checked={bk.guestlist_enabled} onChange={(e) => patchBk({ guestlist_enabled: e.target.checked })} style={{ accentColor: 'var(--admin)' }} />
+                    <span>Guest list step</span>
+                  </label>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '.8rem', marginTop: '.6rem' }}>
+                  <button type="button" onClick={saveBk} disabled={!bkDirty || bkSaving} className={`${styles.btn} ${styles.btnAdmin}`} style={(!bkDirty || bkSaving) ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
+                    {bkSaving ? 'Saving…' : 'Save Packages & Prices'}
+                  </button>
+                  {bkMsg && (
+                    <span className={styles.formHint} style={{ margin: 0, color: bkMsg.ok ? 'var(--neon,#00e0a4)' : '#ff6b6b' }}>{bkMsg.msg}</span>
+                  )}
+                </div>
+              </>
+            )}
           </>
         )}
 
