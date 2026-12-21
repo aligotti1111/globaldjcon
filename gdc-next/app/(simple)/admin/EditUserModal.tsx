@@ -9,6 +9,7 @@ import { updateUserAction, getUserEmailAction, grantCompAction, clearCompAction,
 import type { AdminUserRow } from './page';
 import { COUNTRIES, US_STATES, TRAVEL_DISTANCES } from '../../(main)/update-dj-profile/constants';
 import DiscountsSection from '../../(main)/update-dj-profile/DiscountsSection';
+import RichTextEditor from '../../(main)/update-dj-profile/RichTextEditor';
 import type { PromoCode, Sale, DiscountExclusion } from '../../(main)/[slug]/bookingSettings';
 import { currencySymbol } from '@/lib/constants';
 import { METHOD_TYPES, displayHandle, type PaymentMethod } from '@/lib/paymentMethods';
@@ -1045,13 +1046,11 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
                               </div>
                               <div className={styles.formGroup}>
                                 <label className={styles.formLabel}>Details / description</label>
-                                <textarea
-                                  className={styles.formTextarea}
+                                <RichTextEditor
                                   value={String(pkg.details ?? '')}
-                                  onChange={(e) => patchPackage(et, i, { details: e.target.value })}
-                                  style={{ minHeight: 72 }}
+                                  onChange={(html) => patchPackage(et, i, { details: html })}
+                                  placeholder="What the package includes…"
                                 />
-                                <p className={styles.formHint} style={{ color: 'var(--muted)' }}>What the package includes. May contain the DJ’s formatting.</p>
                               </div>
                               <label className={styles.flagLabel} style={{ margin: '.5rem 0' }}>
                                 <input type="checkbox" checked={reqAll} onChange={(e) => patchPackage(et, i, { reqAll: e.target.checked })} style={{ accentColor: 'var(--admin)' }} />
