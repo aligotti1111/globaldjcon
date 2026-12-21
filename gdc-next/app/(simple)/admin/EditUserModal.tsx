@@ -355,6 +355,18 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
     setBkMsg(null);
   }
 
+  // Immutably patch one add-on's fields, preserving every other field.
+  function patchAddon(idx: number, changes: Record<string, unknown>) {
+    setBk((cur) => {
+      if (!cur) return cur;
+      const arr = cur.mob_addons.slice();
+      arr[idx] = { ...arr[idx], ...changes };
+      return { ...cur, mob_addons: arr };
+    });
+    setBkDirty(true);
+    setBkMsg(null);
+  }
+
   async function saveBk() {
     if (!user?.id || !bk) return;
     setBkSaving(true);
@@ -1085,8 +1097,39 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
                       </div>
                     ))}
                     <p className={styles.formHint} style={{ color: 'var(--muted)' }}>
-                      Editing names and prices here. Photos, descriptions and cocktail-hour settings are the DJ’s on their own tab. Add-ons: {bk.addons_count || 'None'}.
+                      Editing package names, descriptions and prices here. Photos and cocktail-hour settings are the DJ’s on their own tab.
                     </p>
+
+                    {/* Add-ons — optional extras a host can add to any package. */}
+                    {bk.mob_addons.length > 0 && (
+                      <>
+                        <div className={styles.formDivider} />
+                        <div className={styles.formSectionLabel}>Add-ons</div>
+                        {bk.mob_addons.map((a, ai) => (
+                          <div key={ai} style={{ border: '1px solid var(--border, rgba(255,255,255,.14))', borderRadius: 10, padding: '.85rem', marginBottom: '.6rem' }}>
+                            <div className={styles.formGrid}>
+                              <div className={styles.formGroup}>
+                                <label className={styles.formLabel}>Add-on name</label>
+                                <input className={styles.formInput} value={String(a.title ?? '')} onChange={(e) => patchAddon(ai, { title: e.target.value })} />
+                              </div>
+                              <div className={styles.formGroup}>
+                                <label className={styles.formLabel}>Price</label>
+                                <input className={styles.formInput} type="number" min={0} value={a.price == null ? '' : String(a.price)} onChange={(e) => patchAddon(ai, { price: e.target.value === '' ? null : Number(e.target.value) })} />
+                              </div>
+                            </div>
+                            <div className={styles.formGroup}>
+                              <label className={styles.formLabel}>Details / description</label>
+                              <RichTextEditor value={String(a.details ?? '')} onChange={(html) => patchAddon(ai, { details: html })} placeholder="What this add-on includes…" />
+                            </div>
+                            <label className={styles.flagLabel} style={{ marginTop: '.4rem' }}>
+                              <input type="checkbox" checked={a.active === true} onChange={(e) => patchAddon(ai, { active: e.target.checked })} style={{ accentColor: 'var(--admin)' }} />
+                              <span>Active (offered to hosts at booking)</span>
+                            </label>
+                          </div>
+                        ))}
+                      </>
+                    )}
+
                     <div style={{ display: 'flex', alignItems: 'center', gap: '.8rem', marginTop: '.6rem' }}>
                       <button type="button" onClick={saveBk} disabled={!bkDirty || bkSaving} className={`${styles.btn} ${styles.btnAdmin}`} style={(!bkDirty || bkSaving) ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
                         {bkSaving ? 'Saving…' : 'Save Packages & Prices'}
