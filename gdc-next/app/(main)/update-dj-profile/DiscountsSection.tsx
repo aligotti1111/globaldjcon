@@ -31,6 +31,10 @@ interface Props {
   // When set (admin editing another DJ's discounts), usage/redemption lists are
   // pulled for THIS DJ instead of the currently signed-in user.
   djId?: string;
+  // Hide the big gradient "Discounts & Promo Codes" banner — used when the
+  // section is embedded under another page's own header (e.g. the admin modal),
+  // so it doesn't clash with that page's theme.
+  embedded?: boolean;
   onChange: (patch: { promo_codes?: PromoCode[]; sale?: Sale; sale_history?: Sale[]; exclusions?: DiscountExclusion[] }) => void;
 }
 
@@ -344,7 +348,7 @@ const btnDanger: React.CSSProperties = {
   color: '#ff6b6b', borderRadius: 6, padding: '.45rem .8rem', fontSize: '.78rem', cursor: 'pointer',
 };
 
-export default function DiscountsSection({ promoCodes, sale, saleHistory = [], exclusions = [], currencySymbol = '$', djId, onChange }: Props) {
+export default function DiscountsSection({ promoCodes, sale, saleHistory = [], exclusions = [], currencySymbol = '$', djId, embedded = false, onChange }: Props) {
   // First-code convenience: when the DJ has no promo codes yet, open the create
   // form expanded by default so the fields are right there to fill in. Once they
   // have at least one code, it starts collapsed behind the "Add a code" button.
@@ -665,7 +669,9 @@ export default function DiscountsSection({ promoCodes, sale, saleHistory = [], e
   return (
     <div className={styles.sectionCard}>
       {/* Banner — gradient top accent, icon chip, title + subtitle, and a live
-          badge that only appears while a sale is actually running. */}
+          badge that only appears while a sale is actually running. Hidden when
+          embedded under another page's own header. */}
+      {!embedded && (
       <div
         style={{
           position: 'relative', display: 'flex', alignItems: 'center', gap: 16,
@@ -706,6 +712,7 @@ export default function DiscountsSection({ promoCodes, sale, saleHistory = [], e
           </span>
         )}
       </div>
+      )}
       <div className={`${styles.sectionBody} ${styles.settingsBody}`}>
 
         {/* ── Automatic sale ─────────────────────────────────────── */}
