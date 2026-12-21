@@ -532,19 +532,6 @@ export default function BookingsTab() {
           </select>
         )}
 
-        {/* Status bucket — confirmed (approved) / unconfirmed (pending, denied) /
-            cancelled. ANDs with the search box + every other filter. */}
-        <select
-          style={selectStyle}
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as 'all' | 'confirmed' | 'unconfirmed' | 'cancelled')}
-        >
-          <option value="all">All statuses</option>
-          <option value="confirmed">Confirmed</option>
-          <option value="unconfirmed">Unconfirmed</option>
-          <option value="cancelled">Cancelled</option>
-        </select>
-
         {/* ONE date control — All / Upcoming / Past / Specific date. "Specific
             date" reveals the calendar. Works with the search box + DJ type. */}
         <label style={{ fontSize: '.72rem', letterSpacing: '.06em', textTransform: 'uppercase', color: '#9a9ab0' }}>Dates</label>
@@ -567,6 +554,20 @@ export default function BookingsTab() {
             aria-label="Event date"
           />
         )}
+
+        {/* Status bucket — confirmed (approved) / unconfirmed (pending, denied) /
+            cancelled. ANDs with the search box + every other filter. */}
+        <label style={{ fontSize: '.72rem', letterSpacing: '.06em', textTransform: 'uppercase', color: '#9a9ab0' }}>Status</label>
+        <select
+          style={selectStyle}
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as 'all' | 'confirmed' | 'unconfirmed' | 'cancelled')}
+        >
+          <option value="all">All statuses</option>
+          <option value="confirmed">Confirmed</option>
+          <option value="unconfirmed">Unconfirmed</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
       </div>
 
       {err && <div style={{ color: '#ff6b6b', fontSize: '.85rem', marginBottom: 10 }}>{err}</div>}
