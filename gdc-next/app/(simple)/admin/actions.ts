@@ -936,6 +936,92 @@ export async function setUserPasswordAction(input: {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
+// DJ BOOKING SETTINGS (admin read-only summary)
+//
+// A flat, readable list of the key booking-config values from the DJ's
+// users.booking_settings JSON (rates, deposit, capacity, windows, packages,
+// add-ons, rider/guest list, equipment), formatted server-side so the modal
+// just renders label/value rows.
+// ─────────────────────────────────────────────────────────────────────────
+
+export interface BookingSettingRow { label: string; value: string }
+
+export async function getDjBookingSettingsAction(input: {
+  user_id: string;
+}): Promise<{ success: boolean; rows?: BookingSettingRow[]; error?: string }> {
+  await requireAdmin();
+  if (!input.user_id) return { success: false, error: 'user_id required' };
+  const admin = untyped(createAdminClient());
+  const { data, error } = await admin
+    .from('users')
+    .select('booking_settings, dj_type')
+    .eq('id', input.user_id)
+    .maybeSingle();
+  if (error) return { success: false, error: error.message };
+  const row = (data as Record<string, unknown> | null) || {};
+  const s = parseBookingSettingsRaw(row.booking_settings);
+  const djType = (row.dj_type as string) || '';
+  const isMobile = djType === 'mobile';
+
+  const sym = ((): string => {
+    const cur = (typeof s.rate_currency === 'string' ? s.rate_currency : 'USD').toUpperCase();
+    const map: Record<string, string> = { USD: '$', EUR: '€', GBP: '£', CAD: 'C$', AUD: 'A$' };
+    return map[cur] || `${cur} `;
+  })();
+  const money = (v: unknown): string => {
+    const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : NaN;
+    return Number.isFinite(n) && n > 0 ? `${sym}${n.toLocaleString()}` : '—';
+  };
+  const yn = (v: unknown): string => (v === true ? 'On' : 'Off');
+
+  const rows: BookingSettingRow[] = [];
+  rows.push({ label: 'DJ type', value: djType ? (isMobile ? 'Mobile' : 'Club / Bar') : '—' });
+  rows.push({ label: 'Booking enabled', value: yn(s.booking_enabled) });
+  rows.push({ label: 'Currency', value: (typeof s.rate_currency === 'string' ? s.rate_currency : 'USD').toUpperCase() });
+
+  if (isMobile) {
+    const depPct = typeof s.mob_deposit_pct === 'number' ? s.mob_deposit_pct : Number(s.mob_deposit_pct);
+    rows.push({ label: 'Deposit', value: Number.isFinite(depPct) && depPct > 0 ? `${depPct}%` : '—' });
+    rows.push({ label: 'Bookings per day', value: String(s.mob_bookings_per_day ?? 1) });
+    rows.push({ label: 'Booking window', value: `${s.mob_booking_window ?? 24} months` });
+    // Packages, counted per event type.
+    const packs = (s.mob_packages && typeof s.mob_packages === 'object') ? s.mob_packages as Record<string, unknown[]> : {};
+    const packCounts = Object.entries(packs)
+      .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.length : 0}`)
+      .filter((x) => !x.endsWith(': 0'));
+    rows.push({ label: 'Packages', value: packCounts.length ? packCounts.join(', ') : 'None' });
+    const addons = Array.isArray(s.mob_addons) ? s.mob_addons.length : 0;
+    rows.push({ label: 'Add-ons', value: addons ? String(addons) : 'None' });
+  } else {
+    const rt = (s.global_rate_type as string) || 'flat';
+    rows.push({ label: 'Rate type', value: rt === 'offers' ? 'Open to offers' : rt.charAt(0).toUpperCase() + rt.slice(1) });
+    if (rt === 'hourly') {
+      rows.push({ label: 'Hourly · full system', value: money(s.rate_hourly_with_system) });
+      rows.push({ label: 'Hourly · decks only', value: money(s.rate_hourly_with_decks) });
+      rows.push({ label: 'Hourly · no equipment', value: money(s.rate_hourly_no_equip) });
+    } else if (rt !== 'offers') {
+      rows.push({ label: 'Rate · full system', value: money(s.rate_with_system) });
+      rows.push({ label: 'Rate · decks only', value: money(s.rate_with_decks) });
+      rows.push({ label: 'Rate · no equipment', value: money(s.rate_no_equip) });
+    }
+    rows.push({ label: 'Bookings per day', value: String(s.club_bookings_per_day ?? 1) });
+    rows.push({ label: 'Booking window', value: `${s.booking_window_months ?? 12} months` });
+    const equip = s.equip_full ? 'Provides full system' : s.equip_decks ? 'Provides decks only' : s.equip_none ? 'Needs venue equipment' : '—';
+    rows.push({ label: 'Equipment', value: equip });
+    rows.push({ label: 'Rider step', value: yn(s.rider_enabled) });
+    rows.push({ label: 'Guest list step', value: yn(s.guestlist_enabled) });
+  }
+
+  // Discounts summary (shared by both types).
+  const sale = (s.sale && typeof s.sale === 'object') ? s.sale as { percent?: number } : {};
+  rows.push({ label: 'Active sale', value: sale.percent && sale.percent > 0 ? `${sale.percent}% off` : 'None' });
+  const codes = Array.isArray(s.promo_codes) ? s.promo_codes.length : 0;
+  rows.push({ label: 'Promo codes', value: codes ? String(codes) : 'None' });
+
+  return { success: true, rows };
+}
+
+// ─────────────────────────────────────────────────────────────────────────
 // DJ BILLING (admin read-only view of a DJ's billing/subscription state)
 //
 // Combines what's stored on the users row (tier, status, period, Stripe ids,
