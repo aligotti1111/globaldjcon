@@ -5,9 +5,13 @@
 
 import { useEffect, useState } from 'react';
 import styles from './admin.module.css';
-import { updateUserAction, getUserEmailAction, grantCompAction, clearCompAction, getContractUsageAction, setContractUsageAction, type ContractUsageInfo } from './actions';
+import { updateUserAction, getUserEmailAction, grantCompAction, clearCompAction, getContractUsageAction, setContractUsageAction, getDjPayDiscountAction, setDjDiscountsAction, type ContractUsageInfo } from './actions';
 import type { AdminUserRow } from './page';
 import { COUNTRIES, US_STATES, TRAVEL_DISTANCES } from '../../(main)/update-dj-profile/constants';
+import DiscountsSection from '../../(main)/update-dj-profile/DiscountsSection';
+import type { PromoCode, Sale, DiscountExclusion } from '../../(main)/[slug]/bookingSettings';
+import { currencySymbol } from '@/lib/constants';
+import { METHOD_TYPES, displayHandle, type PaymentMethod } from '@/lib/paymentMethods';
 
 // Build select options that always include the row's current value, so a saved
 // value not in the preset list (e.g. an old free-text entry) isn't silently
@@ -146,6 +150,67 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
       setUsageMsg({ msg: '✓ Contracts used updated.', ok: true });
     } else {
       setUsageMsg({ msg: '✗ ' + (r.error || 'Could not update.'), ok: false });
+    }
+  }
+
+  // ── Booking discounts + accepted payment methods (DJs only) ──────
+  // The DJ's sale/promo codes/exclusions live in users.booking_settings; the
+  // payment rails they accept live in users.payment_methods (+ card via
+  // stripe_connect_ready). Loaded on open; discounts are editable (reusing the
+  // DJ-facing DiscountsSection), payment methods are shown read-only.
+  const isDj = (user?.role || 'dj') === 'dj';
+  const [discLoaded, setDiscLoaded] = useState(false);
+  const [promoCodes, setPromoCodes] = useState<PromoCode[]>([]);
+  const [sale, setSale] = useState<Sale>({});
+  const [saleHistory, setSaleHistory] = useState<Sale[]>([]);
+  const [exclusions, setExclusions] = useState<DiscountExclusion[]>([]);
+  const [rateCurrency, setRateCurrency] = useState('USD');
+  const [payMethods, setPayMethods] = useState<PaymentMethod[]>([]);
+  const [cardReady, setCardReady] = useState(false);
+  const [discDirty, setDiscDirty] = useState(false);
+  const [discSaving, setDiscSaving] = useState(false);
+  const [discMsg, setDiscMsg] = useState<{ msg: string; ok: boolean } | null>(null);
+
+  useEffect(() => {
+    if (!user?.id || !isDj) return;
+    let cancelled = false;
+    getDjPayDiscountAction({ user_id: user.id }).then((r) => {
+      if (cancelled || !r.success || !r.info) return;
+      setPromoCodes((r.info.promo_codes as PromoCode[]) || []);
+      setSale((r.info.sale as Sale) || {});
+      setSaleHistory((r.info.sale_history as Sale[]) || []);
+      setExclusions((r.info.exclusions as DiscountExclusion[]) || []);
+      setRateCurrency(r.info.rate_currency || 'USD');
+      setPayMethods((r.info.payment_methods as PaymentMethod[]) || []);
+      setCardReady(!!r.info.stripe_connect_ready);
+      setDiscLoaded(true);
+    });
+    return () => { cancelled = true; };
+  }, [user?.id, isDj]);
+
+  function onDiscountChange(patch: { promo_codes?: PromoCode[]; sale?: Sale; sale_history?: Sale[]; exclusions?: DiscountExclusion[] }) {
+    if (patch.promo_codes !== undefined) setPromoCodes(patch.promo_codes);
+    if (patch.sale !== undefined) setSale(patch.sale);
+    if (patch.sale_history !== undefined) setSaleHistory(patch.sale_history);
+    if (patch.exclusions !== undefined) setExclusions(patch.exclusions);
+    setDiscDirty(true);
+    setDiscMsg(null);
+  }
+
+  async function saveDiscounts() {
+    if (!user?.id) return;
+    setDiscSaving(true);
+    setDiscMsg(null);
+    const r = await setDjDiscountsAction({
+      user_id: user.id,
+      patch: { promo_codes: promoCodes, sale, sale_history: saleHistory, exclusions },
+    });
+    setDiscSaving(false);
+    if (r.success) {
+      setDiscDirty(false);
+      setDiscMsg({ msg: '✓ Discounts saved.', ok: true });
+    } else {
+      setDiscMsg({ msg: '✗ ' + (r.error || 'Could not save.'), ok: false });
     }
   }
 
@@ -567,6 +632,84 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
                 )}
               </div>
             </div>
+          </>
+        )}
+
+        {/* Payment methods accepted (DJs only, read-only) + booking discounts
+            (editable). Both read the DJ's own booking_settings / payment_methods. */}
+        {isDj && (
+          <>
+            <div className={styles.formDivider} />
+            <div className={styles.formSectionLabel}>Payment Methods Accepted</div>
+            {!discLoaded ? (
+              <p className={styles.formHint} style={{ color: 'var(--muted)' }}>Loading…</p>
+            ) : (() => {
+              const enabled = payMethods.filter((m) => m && m.enabled && m.type !== 'card');
+              const chips: { key: string; label: string; sub: string }[] = [];
+              if (cardReady) chips.push({ key: 'card', label: 'Credit / Debit Card', sub: 'via Stripe' });
+              for (const m of enabled) {
+                chips.push({
+                  key: m.id || m.type,
+                  label: METHOD_TYPES[m.type]?.label || m.type,
+                  sub: displayHandle(m),
+                });
+              }
+              if (chips.length === 0) {
+                return <p className={styles.formHint} style={{ color: 'var(--muted)' }}>This DJ hasn’t enabled any payment methods.</p>;
+              }
+              return (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.5rem', marginTop: '.25rem' }}>
+                  {chips.map((c) => (
+                    <span
+                      key={c.key}
+                      style={{
+                        display: 'inline-flex', flexDirection: 'column', gap: 1,
+                        padding: '.4rem .7rem', borderRadius: 8,
+                        border: '1px solid var(--border, rgba(255,255,255,.18))',
+                        background: 'rgba(255,255,255,.03)',
+                      }}
+                    >
+                      <span style={{ fontSize: '.82rem', fontWeight: 700, color: 'var(--white,#fff)' }}>{c.label}</span>
+                      {c.sub && <span style={{ fontSize: '.72rem', color: 'var(--muted,#8a8aa0)' }}>{c.sub}</span>}
+                    </span>
+                  ))}
+                </div>
+              );
+            })()}
+
+            <div className={styles.formDivider} />
+            <div className={styles.formSectionLabel}>Booking Discounts</div>
+            {!discLoaded ? (
+              <p className={styles.formHint} style={{ color: 'var(--muted)' }}>Loading…</p>
+            ) : (
+              <>
+                <DiscountsSection
+                  promoCodes={promoCodes}
+                  sale={sale}
+                  saleHistory={saleHistory}
+                  exclusions={exclusions}
+                  currencySymbol={currencySymbol(rateCurrency)}
+                  djId={user.id}
+                  onChange={onDiscountChange}
+                />
+                <div style={{ display: 'flex', alignItems: 'center', gap: '.8rem', marginTop: '.6rem' }}>
+                  <button
+                    type="button"
+                    onClick={saveDiscounts}
+                    disabled={!discDirty || discSaving}
+                    className={`${styles.btn} ${styles.btnAdmin}`}
+                    style={(!discDirty || discSaving) ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
+                  >
+                    {discSaving ? 'Saving…' : 'Save Discounts'}
+                  </button>
+                  {discMsg && (
+                    <span className={styles.formHint} style={{ margin: 0, color: discMsg.ok ? 'var(--neon,#00e0a4)' : '#ff6b6b' }}>
+                      {discMsg.msg}
+                    </span>
+                  )}
+                </div>
+              </>
+            )}
           </>
         )}
 
