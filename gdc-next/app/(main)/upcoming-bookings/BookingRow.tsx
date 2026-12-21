@@ -1609,11 +1609,11 @@ export default function BookingRow({
                 <> The next step is a conversation, not the app — reach out to {booking.requester_name || 'the host'} directly.</>
               )}
             </div>
-          ) : !cancelFormOpen ? (
+          ) : (
             /* Bottom-right of the panel, in an outlined box rather than a bare
                underlined link — findable, but sitting apart from the actions
                a DJ actually wants to click. OWNER-ONLY: teammates don't get to
-               start a cancellation. */
+               start a cancellation. The reason form opens as a centered popup. */
             roleCanRequestCancel ? (
               // A manual booking with no signed contract is the DJ's to end:
               // "Cancel event" cancels it immediately (confirmDirectCancel).
@@ -1634,64 +1634,79 @@ export default function BookingRow({
                   Cancel event
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => setCancelFormOpen(true)}
-                  style={{
-                    display: 'block',
-                    marginLeft: 'auto',
-                    background: 'transparent',
-                    border: '1px solid rgba(255,255,255,.18)',
-                    borderRadius: 6,
-                    padding: '.4rem .7rem',
-                    color: 'var(--muted,#8a8aa0)',
-                    fontSize: '.72rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Request cancellation
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setCancelFormOpen(true)}
+                    style={{
+                      display: 'block',
+                      marginLeft: 'auto',
+                      background: 'transparent',
+                      border: '1px solid rgba(255,255,255,.18)',
+                      borderRadius: 6,
+                      padding: '.4rem .7rem',
+                      color: 'var(--muted,#8a8aa0)',
+                      fontSize: '.72rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Request cancellation
+                  </button>
+
+                  {/* Reason popup — a centered modal instead of an inline form. */}
+                  {cancelFormOpen && (
+                    <div
+                      onClick={() => { setCancelFormOpen(false); setCancelReason(''); setCancelErr(null); }}
+                      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '1rem' }}
+                    >
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{ width: '100%', maxWidth: 440, background: 'var(--card,#15151f)', border: '1px solid rgba(255,255,255,.12)', borderRadius: 12, padding: '1.1rem 1.2rem', boxShadow: '0 20px 60px rgba(0,0,0,.5)' }}
+                      >
+                        <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--white,#fff)', marginBottom: '.5rem' }}>Request cancellation</div>
+                        <div style={{ fontSize: '.8rem', color: 'var(--muted,#8a8aa0)', lineHeight: 1.5, marginBottom: '.75rem' }}>
+                          {booking.requester_name || 'The host'} will be emailed and can accept or decline. The booking stays on until they answer.
+                        </div>
+                        <textarea
+                          value={cancelReason}
+                          onChange={(e) => setCancelReason(e.target.value)}
+                          placeholder="Reason (optional) — telling them why saves a phone call"
+                          rows={3}
+                          autoFocus
+                          style={{ width: '100%', background: 'rgba(0,0,0,.25)', border: '1px solid rgba(255,255,255,.15)', borderRadius: 6, color: 'var(--white,#fff)', fontSize: '.82rem', padding: '.55rem .65rem', marginBottom: '.75rem', resize: 'vertical', fontFamily: 'inherit', boxSizing: 'border-box' }}
+                        />
+                        {cancelErr && <div style={{ color: '#ff6b6b', fontSize: '.78rem', marginBottom: '.6rem' }}>{cancelErr}</div>}
+                        <div style={{ display: 'flex', gap: '.5rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            disabled={cancelBusy}
+                            onClick={() => { setCancelFormOpen(false); setCancelReason(''); setCancelErr(null); }}
+                            style={{ background: 'transparent', border: '1px solid rgba(255,255,255,.2)', color: 'var(--muted,#8a8aa0)', fontWeight: 700, fontSize: '.8rem', padding: '.5rem .9rem', borderRadius: 7, cursor: 'pointer' }}
+                          >
+                            Never mind
+                          </button>
+                          <button
+                            type="button"
+                            disabled={cancelBusy}
+                            onClick={async () => {
+                              const r = await postCancel({ action: 'request', reason: cancelReason });
+                              if (r) {
+                                setCancelState({ status: 'requested', requestedBy: 'dj', reason: cancelReason.trim() || null });
+                                setCancelFormOpen(false);
+                              }
+                            }}
+                            style={{ background: 'transparent', border: '1px solid rgba(255,118,118,.5)', color: '#ff7676', fontWeight: 700, fontSize: '.8rem', padding: '.5rem .9rem', borderRadius: 7, cursor: 'pointer' }}
+                          >
+                            {cancelBusy ? 'Sending…' : 'Send cancellation request'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </>
               )
             ) : null
-          ) : (
-            <div>
-              <div style={{ fontSize: '.75rem', color: 'var(--muted,#8a8aa0)', lineHeight: 1.5, marginBottom: '.5rem' }}>
-                {booking.requester_name || 'The host'} will be emailed and can accept or
-                decline. The booking stays on until they answer.
-              </div>
-              <textarea
-                value={cancelReason}
-                onChange={(e) => setCancelReason(e.target.value)}
-                placeholder="Reason (optional) — telling them why saves a phone call"
-                rows={2}
-                style={{ width: '100%', background: 'rgba(0,0,0,.25)', border: '1px solid rgba(255,255,255,.15)', borderRadius: 6, color: 'var(--white,#fff)', fontSize: '.78rem', padding: '.5rem .6rem', marginBottom: '.55rem', resize: 'vertical', fontFamily: 'inherit' }}
-              />
-              <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  disabled={cancelBusy}
-                  onClick={async () => {
-                    const r = await postCancel({ action: 'request', reason: cancelReason });
-                    if (r) {
-                      setCancelState({ status: 'requested', requestedBy: 'dj', reason: cancelReason.trim() || null });
-                      setCancelFormOpen(false);
-                    }
-                  }}
-                  style={{ background: 'transparent', border: '1px solid rgba(255,118,118,.5)', color: '#ff7676', fontWeight: 700, fontSize: '.75rem', padding: '.45rem .8rem', borderRadius: 6, cursor: 'pointer' }}
-                >
-                  {cancelBusy ? 'Sending…' : 'Send cancellation request'}
-                </button>
-                <button
-                  type="button"
-                  disabled={cancelBusy}
-                  onClick={() => { setCancelFormOpen(false); setCancelReason(''); setCancelErr(null); }}
-                  style={{ background: 'transparent', border: '1px solid rgba(255,255,255,.2)', color: 'var(--muted,#8a8aa0)', fontWeight: 700, fontSize: '.75rem', padding: '.45rem .8rem', borderRadius: 6, cursor: 'pointer' }}
-                >
-                  Never mind
-                </button>
-              </div>
-            </div>
           )}
         </div>
       )}
