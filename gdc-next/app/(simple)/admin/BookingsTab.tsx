@@ -548,9 +548,13 @@ export default function BookingsTab() {
         {dateMode === 'on' && (
           <input
             type="date"
-            style={{ ...selectStyle, minWidth: 0 }}
+            style={{ ...selectStyle, minWidth: 0, cursor: 'pointer' }}
             value={onDate}
             onChange={(e) => setOnDate(e.target.value)}
+            // Chrome only opens the calendar from the tiny icon; open it on any
+            // click/focus of the field so "clicking the date" actually works.
+            onClick={(e) => { try { (e.currentTarget as HTMLInputElement & { showPicker?: () => void }).showPicker?.(); } catch { /* not supported — icon still works */ } }}
+            onFocus={(e) => { try { (e.currentTarget as HTMLInputElement & { showPicker?: () => void }).showPicker?.(); } catch { /* ignore */ } }}
             aria-label="Event date"
           />
         )}
