@@ -207,6 +207,29 @@ export async function searchAdminBookings(args: AdminBookingSearch = {}): Promis
       djMap.set(u.id, { name: u.name, email: u.email, slug: u.slug });
     }
   }
+
+  // Host account fallback: rows whose requester_name / host_email is blank but
+  // which link a host account (requester_id). Batch-fetch those accounts and
+  // fill the booking's name/email so the admin list shows the host instead of a
+  // dash. (The booking row itself is left unchanged in the DB.)
+  const hostIds = Array.from(new Set(
+    bookings
+      .filter((b) => b.requester_id && (!String(b.requester_name || '').trim() || !String(b.host_email || '').trim()))
+      .map((b) => b.requester_id),
+  )) as string[];
+  if (hostIds.length) {
+    const { data: hostUsers } = await admin.from('users').select('id, name, email').in('id', hostIds);
+    const hostMap = new Map<string, { name: string | null; email: string | null }>();
+    for (const u of (hostUsers as { id: string; name: string | null; email: string | null }[] | null) || []) {
+      hostMap.set(u.id, { name: u.name, email: u.email });
+    }
+    for (const b of bookings) {
+      const h = b.requester_id ? hostMap.get(String(b.requester_id)) : undefined;
+      if (!h) continue;
+      if (!String(b.requester_name || '').trim() && h.name) b.requester_name = h.name;
+      if (!String(b.host_email || '').trim() && h.email) b.host_email = h.email;
+    }
+  }
   return {
     rows: bookings.map((b) => toRow(b, djMap.get(String(b.dj_id)))),
     total: count ?? bookings.length,
