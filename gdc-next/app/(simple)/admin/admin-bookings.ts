@@ -546,6 +546,10 @@ export async function adminReactivateBooking(bookingId: string): Promise<{ ok: b
   } | null;
   if (!b) return { ok: false, error: 'Booking not found.' };
   if (b.status !== 'cancelled') return { ok: true };
+  // A past event can't be reactivated.
+  if (b.event_date && b.event_date < new Date().toISOString().slice(0, 10)) {
+    return { ok: false, error: 'This event has already passed and can’t be reactivated.' };
+  }
 
   const nowIso = new Date().toISOString();
   const { error } = await admin
