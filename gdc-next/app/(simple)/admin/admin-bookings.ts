@@ -272,6 +272,18 @@ export async function getAdminBookingDetail(bookingId: string): Promise<AdminBoo
           .maybeSingle<Record<string, unknown>>()).data
       : null;
 
+    // Host name fallback: the booking's requester_name is often blank (phone
+    // bookings, older rows), but a real host account is linked via requester_id.
+    // Pull that account's name so the admin Host field (and the row) show it
+    // instead of a dash.
+    if (b.requester_id && (!String(b.requester_name || '').trim() || !String(b.host_email || '').trim())) {
+      const { data: hu } = await admin.from('users').select('name, email').eq('id', b.requester_id as string).maybeSingle<{ name: string | null; email: string | null }>();
+      const hn = (hu?.name || '').trim();
+      const he = (hu?.email || '').trim();
+      if (hn && !String(b.requester_name || '').trim()) (b as Record<string, unknown>).requester_name = hn;
+      if (he && !String(b.host_email || '').trim()) (b as Record<string, unknown>).host_email = he;
+    }
+
     djType = dj?.dj_type === 'club' ? 'club' : 'mobile';
     const settings = (() => {
       try {
