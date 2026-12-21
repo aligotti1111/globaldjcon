@@ -698,9 +698,10 @@ export default function BookingsTab() {
                       </div>
                     )}
 
-                    {/* Reactivate — only on a cancelled booking. Restores it to
-                        confirmed and emails the DJ + host. */}
-                    {r.status === 'cancelled' && (
+                    {/* Reactivate — only on a cancelled booking that hasn't
+                        happened yet. A past event can't be reactivated. Restores
+                        it to confirmed and emails the DJ + host. */}
+                    {r.status === 'cancelled' && (!r.eventDate || r.eventDate >= new Date().toISOString().slice(0, 10)) && (
                       <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,.08)' }}>
                         <button
                           type="button"
