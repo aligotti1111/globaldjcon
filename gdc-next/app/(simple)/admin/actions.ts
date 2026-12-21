@@ -979,7 +979,11 @@ export interface DjBookingSettingsData {
   equip: 'full' | 'decks' | 'none' | '';
   rider_enabled: boolean;
   guestlist_enabled: boolean;
-  // Read-only context (mobile packages / add-ons + discount summary).
+  // Mobile packages, round-tripped whole so edits to title/prices preserve
+  // every other field (photos, details, cocktail config, etc.). Keyed by
+  // event type → array of package objects.
+  mob_packages: Record<string, Array<Record<string, unknown>>>;
+  // Read-only context (add-ons + discount summary).
   packages_summary: string;
   addons_count: number;
   sale_percent: number;
@@ -1038,6 +1042,13 @@ export async function getDjBookingSettingsAction(input: {
       equip: s.equip_full ? 'full' : s.equip_decks ? 'decks' : s.equip_none ? 'none' : '',
       rider_enabled: s.rider_enabled === true,
       guestlist_enabled: s.guestlist_enabled === true,
+      mob_packages: ((): Record<string, Array<Record<string, unknown>>> => {
+        const out: Record<string, Array<Record<string, unknown>>> = {};
+        for (const [k, v] of Object.entries(packs)) {
+          out[k] = Array.isArray(v) ? (v as Array<Record<string, unknown>>) : [];
+        }
+        return out;
+      })(),
       packages_summary: packCounts.length ? packCounts.join(', ') : 'None',
       addons_count: Array.isArray(s.mob_addons) ? s.mob_addons.length : 0,
       sale_percent: typeof sale.percent === 'number' ? sale.percent : 0,
@@ -1107,6 +1118,10 @@ export async function setDjBookingSettingsAction(input: {
   }
   if ('rider_enabled' in p) after.rider_enabled = !!p.rider_enabled;
   if ('guestlist_enabled' in p) after.guestlist_enabled = !!p.guestlist_enabled;
+  // Mobile packages — written back whole (client preserved every non-edited field).
+  if ('mob_packages' in p && p.mob_packages && typeof p.mob_packages === 'object') {
+    after.mob_packages = p.mob_packages;
+  }
   // Equipment is three mutually-exclusive booleans.
   if ('equip' in p) {
     after.equip_full = p.equip === 'full';
