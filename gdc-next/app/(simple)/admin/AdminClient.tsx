@@ -22,7 +22,6 @@ import DiscountCodesTab from './DiscountCodesTab';
 import SiteSalesTab from './SiteSalesTab';
 import BookingsTab from './BookingsTab';
 import BackupTab from './BackupTab';
-import EditUserModal from './EditUserModal';
 import CredsModal from './CredsModal';
 import type { AdminUserRow, AdminClaimRow } from './page';
 import type { CompCodeRow, DiscountCodeRow, SiteSaleRow } from './actions';
@@ -72,7 +71,6 @@ export default function AdminClient({
     setDisabledMap((prev) => ({ ...prev, [userId]: disabled }));
 
   // Modal state — managed at the top level so any tab can open them
-  const [editUserId, setEditUserId] = useState<string | null>(null);
   const [credsData, setCredsData] = useState<CredsModalData | null>(null);
 
   // Stats — derived from the lists (no extra fetch)
@@ -83,13 +81,6 @@ export default function AdminClient({
     claims: claims.filter((c) => c.status === 'pending').length,
   }), [djs.length, hosts.length, venues.length, claims]);
 
-  // Find a user by id across all role lists — used by EditUserModal
-  const findUser = (id: string): AdminUserRow | null => {
-    return djs.find((u) => u.id === id)
-      || hosts.find((u) => u.id === id)
-      || venues.find((u) => u.id === id)
-      || null;
-  };
 
   // Mutators called by child components after server actions succeed
   const upsertUser = (user: AdminUserRow) => {
@@ -255,7 +246,7 @@ export default function AdminClient({
             lastLoginMap={initialLastLoginMap}
             disabledMap={disabledMap}
             onToggleDisabled={setDisabled}
-            onEdit={(id) => setEditUserId(id)}
+            onEmailUpdate={updateEmail}
             onDelete={removeUser}
             onUpdate={(u) => upsertUser(u)}
           />
@@ -268,7 +259,7 @@ export default function AdminClient({
             lastLoginMap={initialLastLoginMap}
             disabledMap={disabledMap}
             onToggleDisabled={setDisabled}
-            onEdit={(id) => setEditUserId(id)}
+            onEmailUpdate={updateEmail}
             onDelete={removeUser}
             onUpdate={(u) => upsertUser(u)}
           />
@@ -281,7 +272,7 @@ export default function AdminClient({
             lastLoginMap={initialLastLoginMap}
             disabledMap={disabledMap}
             onToggleDisabled={setDisabled}
-            onEdit={(id) => setEditUserId(id)}
+            onEmailUpdate={updateEmail}
             onDelete={removeUser}
             onUpdate={(u) => upsertUser(u)}
           />
@@ -289,18 +280,6 @@ export default function AdminClient({
       </div>
 
       {/* Modals */}
-      {editUserId && (
-        <EditUserModal
-          user={findUser(editUserId)}
-          email={emailMap[editUserId] || ''}
-          onClose={() => setEditUserId(null)}
-          onSaved={(user, newEmail) => {
-            upsertUser(user);
-            if (newEmail) updateEmail(user.id, newEmail);
-            setEditUserId(null);
-          }}
-        />
-      )}
       {credsData && (
         <CredsModal data={credsData} onClose={() => setCredsData(null)} />
       )}
