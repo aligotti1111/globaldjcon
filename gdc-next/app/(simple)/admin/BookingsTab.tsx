@@ -21,7 +21,7 @@ import type { UpcomingBooking, BookingPayment } from '@/app/(main)/upcoming-book
 import dynamic from 'next/dynamic';
 import type { EditSection } from '@/app/(main)/upcoming-bookings/BookingEditModal';
 const BookingEditModal = dynamic(() => import('@/app/(main)/upcoming-bookings/BookingEditModal'), { ssr: false });
-import { searchAdminBookings, getAdminBookingDetail, getAdminEventTypes, updateWeddingExtras, adminCancelBooking, type AdminBookingRow, type AdminBookingDetail, type WeddingExtrasInput } from './admin-bookings';
+import { searchAdminBookings, getAdminBookingDetail, getAdminEventTypes, updateWeddingExtras, adminCancelBooking, adminReactivateBooking, type AdminBookingRow, type AdminBookingDetail, type WeddingExtrasInput } from './admin-bookings';
 
 const NEON = '#00e0a4';
 
@@ -435,6 +435,18 @@ export default function BookingsTab() {
       setCancelErr('Could not cancel the booking.');
     } finally { setCancelBusy(false); }
   }
+  async function reactivateBooking(bookingId: string) {
+    if (!window.confirm('Reactivate this booking? It returns to confirmed and the DJ and host are both emailed.')) return;
+    setCancelBusy(true); setCancelErr(null);
+    try {
+      const res = await adminReactivateBooking(bookingId);
+      if (!res.ok) { setCancelErr(res.error || 'Could not reactivate the booking.'); return; }
+      await loadDetail(bookingId);
+      await runSearch(page);
+    } catch {
+      setCancelErr('Could not reactivate the booking.');
+    } finally { setCancelBusy(false); }
+  }
   async function downloadContract(bookingId: string) {
     setContractBusy(true); setContractErr(null);
     try {
@@ -681,6 +693,25 @@ export default function BookingsTab() {
                         </button>
                         <div style={{ fontSize: '.72rem', color: '#9a9ab0', marginTop: 6 }}>
                           Marks it cancelled in the DJ’s and host’s dashboards and emails them both. No reason needed.
+                        </div>
+                        {cancelErr && <div style={{ color: '#ff6b6b', fontSize: '.78rem', marginTop: 6 }}>{cancelErr}</div>}
+                      </div>
+                    )}
+
+                    {/* Reactivate — only on a cancelled booking. Restores it to
+                        confirmed and emails the DJ + host. */}
+                    {r.status === 'cancelled' && (
+                      <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,.08)' }}>
+                        <button
+                          type="button"
+                          style={{ background: 'transparent', border: '1px solid rgba(0,224,164,.5)', color: NEON, borderRadius: 8, padding: '8px 14px', fontWeight: 700, fontSize: '.84rem', cursor: 'pointer', opacity: cancelBusy ? 0.6 : 1 }}
+                          disabled={cancelBusy}
+                          onClick={() => reactivateBooking(r.id)}
+                        >
+                          {cancelBusy ? 'Reactivating…' : 'Reactivate booking'}
+                        </button>
+                        <div style={{ fontSize: '.72rem', color: '#9a9ab0', marginTop: 6 }}>
+                          Returns it to confirmed in both dashboards and emails the DJ and host.
                         </div>
                         {cancelErr && <div style={{ color: '#ff6b6b', fontSize: '.78rem', marginTop: 6 }}>{cancelErr}</div>}
                       </div>
