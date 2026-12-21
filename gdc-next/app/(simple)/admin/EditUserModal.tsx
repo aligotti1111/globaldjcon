@@ -967,10 +967,33 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
               const hintStyle: React.CSSProperties = { fontSize: '.76rem', color: 'var(--muted,#8a8aa0)', marginTop: 3, lineHeight: 1.4 };
               const ctrlWrap: React.CSSProperties = { flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6 };
               const numInput: React.CSSProperties = { width: 120 };
+              // Switch toggle (pill), matching the DJ's settings switches.
               const Toggle = ({ on, onToggle }: { on: boolean; onToggle: (v: boolean) => void }) => (
-                <input type="checkbox" checked={on} onChange={(e) => onToggle(e.target.checked)}
-                  style={{ width: 18, height: 18, accentColor: 'var(--admin)', cursor: 'pointer', margin: 0 }} />
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={on}
+                  onClick={() => onToggle(!on)}
+                  style={{
+                    position: 'relative', width: 46, height: 26, borderRadius: 999, border: 'none',
+                    cursor: 'pointer', flexShrink: 0, padding: 0,
+                    background: on ? 'var(--admin)' : 'rgba(255,255,255,.18)', transition: 'background .15s ease',
+                  }}
+                >
+                  <span style={{ position: 'absolute', top: 3, left: on ? 23 : 3, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left .15s ease', boxShadow: '0 1px 2px rgba(0,0,0,.35)' }} />
+                </button>
               );
+              // Options matching the DJ's own dropdowns. withCur keeps a stored
+              // value that isn't in the preset list from being lost.
+              const selStyle: React.CSSProperties = { width: 150 };
+              const withCur = (opts: { v: number; l: string }[], cur: number | null) =>
+                (cur != null && !opts.some((o) => o.v === cur)) ? [...opts, { v: cur, l: String(cur) }] : opts;
+              const windowOpts = [
+                { v: 3, l: '3 Months' }, { v: 6, l: '6 Months' }, { v: 12, l: '1 Year' },
+                { v: 24, l: '2 Years' }, { v: 36, l: '3 Years' }, { v: 48, l: '4 Years' }, { v: 60, l: '5 Years' },
+              ];
+              const perDayOpts = Array.from({ length: 20 }, (_, i) => ({ v: i + 1, l: String(i + 1) }));
+              const depositOpts = [{ v: 0, l: 'No deposit' }, ...[5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95].map((p) => ({ v: p, l: `${p}%` }))];
               return (
               <div>
                 <div style={rowStyle}>
@@ -978,16 +1001,28 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
                   <div style={ctrlWrap}><Toggle on={bk.booking_enabled} onToggle={(v) => patchBk({ booking_enabled: v })} /></div>
                 </div>
                 <div style={rowStyle}>
-                  <div><div style={titleStyle}>How far in advance can someone book?</div><div style={hintStyle}>In months (e.g. 48 = 4 years).</div></div>
-                  <div style={ctrlWrap}><input className={styles.formInput} type="number" min={1} style={numInput} value={bk.window_months ?? ''} onChange={(e) => patchBk({ window_months: e.target.value === '' ? null : Number(e.target.value) })} /></div>
+                  <div><div style={titleStyle}>How far in advance can someone book?</div><div style={hintStyle}>How far out hosts can pick a date.</div></div>
+                  <div style={ctrlWrap}>
+                    <select className={styles.formSelect} style={selStyle} value={bk.window_months ?? 12} onChange={(e) => patchBk({ window_months: Number(e.target.value) })}>
+                      {withCur(windowOpts, bk.window_months).map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+                    </select>
+                  </div>
                 </div>
                 <div style={rowStyle}>
                   <div><div style={titleStyle}>Max number of bookings per day</div><div style={hintStyle}>Once the number is reached, the day is marked booked.</div></div>
-                  <div style={ctrlWrap}><input className={styles.formInput} type="number" min={1} style={numInput} value={bk.bookings_per_day ?? ''} onChange={(e) => patchBk({ bookings_per_day: e.target.value === '' ? null : Number(e.target.value) })} /></div>
+                  <div style={ctrlWrap}>
+                    <select className={styles.formSelect} style={selStyle} value={bk.bookings_per_day ?? 1} onChange={(e) => patchBk({ bookings_per_day: Number(e.target.value) })}>
+                      {withCur(perDayOpts, bk.bookings_per_day).map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+                    </select>
+                  </div>
                 </div>
                 <div style={rowStyle}>
-                  <div><div style={titleStyle}>Require deposit?</div><div style={hintStyle}>Percentage of total booking price. 0 = no deposit.</div></div>
-                  <div style={ctrlWrap}><input className={styles.formInput} type="number" min={0} max={100} style={numInput} value={bk.deposit_pct ?? ''} onChange={(e) => patchBk({ deposit_pct: e.target.value === '' ? null : Number(e.target.value) })} /><span style={{ color: 'var(--muted)' }}>%</span></div>
+                  <div><div style={titleStyle}>Require deposit?</div><div style={hintStyle}>Percentage of total booking price.</div></div>
+                  <div style={ctrlWrap}>
+                    <select className={styles.formSelect} style={selStyle} value={bk.deposit_pct ?? 0} onChange={(e) => patchBk({ deposit_pct: Number(e.target.value) })}>
+                      {withCur(depositOpts, bk.deposit_pct).map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+                    </select>
+                  </div>
                 </div>
                 <div style={rowStyle}>
                   <div><div style={titleStyle}>Require a signed contract for each booking?</div><div style={hintStyle}>When on, you plan to send a contract for every booking before the event.</div></div>
