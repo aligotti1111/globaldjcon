@@ -876,10 +876,6 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
                       <span>Booking enabled</span>
                     </label>
                   </div>
-                  <div className={styles.formGroup}>
-                    <label className={styles.formLabel}>Currency</label>
-                    <input className={styles.formInput} value={bk.rate_currency} onChange={(e) => patchBk({ rate_currency: e.target.value.toUpperCase() })} style={{ maxWidth: 120 }} />
-                  </div>
                 </div>
 
                 {isMobile ? (
@@ -983,6 +979,36 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
                     </div>
                   </>
                 )}
+
+                {/* Shared settings — mirror the DJ Settings page. */}
+                <div className={styles.formDivider} />
+                <div className={styles.formSectionLabel}>Options</div>
+                <div className={styles.flagsRow} style={{ marginBottom: '.4rem' }}>
+                  <label className={styles.flagLabel}>
+                    <input type="checkbox" checked={bk.require_contract} onChange={(e) => patchBk({ require_contract: e.target.checked })} style={{ accentColor: 'var(--admin)' }} />
+                    <span>Require a signed contract for each booking</span>
+                  </label>
+                </div>
+                <div className={styles.flagsRow} style={{ marginBottom: '.4rem' }}>
+                  <label className={styles.flagLabel}>
+                    <input type="checkbox" checked={bk.tax_enabled} onChange={(e) => patchBk({ tax_enabled: e.target.checked })} style={{ accentColor: 'var(--admin)' }} />
+                    <span>Charge sales tax</span>
+                  </label>
+                </div>
+                {bk.tax_enabled && (
+                  <div className={styles.formGrid}>
+                    <div className={styles.formGroup}>
+                      <label className={styles.formLabel}>Tax rate (%)</label>
+                      <input className={styles.formInput} type="number" min={0} step="0.001" value={bk.tax_pct ?? ''} onChange={(e) => patchBk({ tax_pct: e.target.value === '' ? null : Number(e.target.value) })} style={{ maxWidth: 140 }} />
+                    </div>
+                  </div>
+                )}
+                <div className={styles.flagsRow} style={{ marginBottom: '.4rem' }}>
+                  <label className={styles.flagLabel}>
+                    <input type="checkbox" checked={bk.partial_fill} onChange={(e) => patchBk({ partial_fill: e.target.checked })} style={{ accentColor: 'var(--admin)' }} />
+                    <span>Show how full each day is on the calendar</span>
+                  </label>
+                </div>
 
                 <p className={styles.formHint} style={{ color: 'var(--muted)', marginTop: '.5rem' }}>
                   Active sale: {bk.sale_percent > 0 ? `${bk.sale_percent}% off` : 'None'} · Promo codes: {bk.promo_count || 'None'} (edit in Discounts).
