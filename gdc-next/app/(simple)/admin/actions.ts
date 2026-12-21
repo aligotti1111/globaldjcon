@@ -819,6 +819,104 @@ export async function setContractUsageAction(input: {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
+// DJ BOOKING DISCOUNTS + PAYMENT METHODS (admin view of a DJ's own settings)
+//
+// A DJ's sale, promo codes and date exclusions live in users.booking_settings
+// (a JSON-stringified object); the payment rails they accept live in
+// users.payment_methods, and card availability is users.stripe_connect_ready.
+// These let the admin read all of that for any DJ and edit the discount portion
+// in place from the Edit Account modal — mirroring /api/dj/discounts, but admin
+// -gated and targeting an arbitrary user.
+// ─────────────────────────────────────────────────────────────────────────
+
+const DISCOUNT_KEYS = ['promo_codes', 'sale', 'sale_history', 'exclusions'] as const;
+type DiscountKey = (typeof DISCOUNT_KEYS)[number];
+
+function parseBookingSettingsRaw(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === 'object') return { ...(raw as Record<string, unknown>) };
+  if (typeof raw === 'string' && raw.trim()) {
+    try { return JSON.parse(raw) as Record<string, unknown>; } catch { return {}; }
+  }
+  return {};
+}
+
+export interface DjPayDiscountInfo {
+  // Discount portion of booking_settings.
+  promo_codes: unknown[];
+  sale: Record<string, unknown>;
+  sale_history: unknown[];
+  exclusions: unknown[];
+  rate_currency: string;
+  // Payment rails.
+  payment_methods: unknown[];
+  stripe_connect_ready: boolean;
+}
+
+// Read a DJ's discount settings + accepted payment methods for the admin modal.
+export async function getDjPayDiscountAction(input: {
+  user_id: string;
+}): Promise<{ success: boolean; info?: DjPayDiscountInfo; error?: string }> {
+  await requireAdmin();
+  if (!input.user_id) return { success: false, error: 'user_id required' };
+  const admin = untyped(createAdminClient());
+  const { data, error } = await admin
+    .from('users')
+    .select('booking_settings, payment_methods, stripe_connect_ready')
+    .eq('id', input.user_id)
+    .maybeSingle();
+  if (error) return { success: false, error: error.message };
+  const row = (data as Record<string, unknown> | null) || {};
+  const settings = parseBookingSettingsRaw(row.booking_settings);
+  return {
+    success: true,
+    info: {
+      promo_codes: Array.isArray(settings.promo_codes) ? (settings.promo_codes as unknown[]) : [],
+      sale: (settings.sale && typeof settings.sale === 'object') ? (settings.sale as Record<string, unknown>) : {},
+      sale_history: Array.isArray(settings.sale_history) ? (settings.sale_history as unknown[]) : [],
+      exclusions: Array.isArray(settings.exclusions) ? (settings.exclusions as unknown[]) : [],
+      rate_currency: typeof settings.rate_currency === 'string' ? settings.rate_currency : 'USD',
+      payment_methods: Array.isArray(row.payment_methods) ? (row.payment_methods as unknown[]) : [],
+      stripe_connect_ready: row.stripe_connect_ready === true,
+    },
+  };
+}
+
+// Merge the discount portion (any of promo_codes / sale / sale_history /
+// exclusions) into a DJ's booking_settings, leaving every other setting intact.
+// Stored as a JSON string to match how the rest of the app writes this column.
+export async function setDjDiscountsAction(input: {
+  user_id: string;
+  patch: Partial<Record<DiscountKey, unknown>>;
+}): Promise<{ success: boolean; error?: string }> {
+  await requireAdmin();
+  if (!input.user_id) return { success: false, error: 'user_id required' };
+  const admin = untyped(createAdminClient());
+  const { data, error: readErr } = await admin
+    .from('users')
+    .select('booking_settings')
+    .eq('id', input.user_id)
+    .maybeSingle();
+  if (readErr) return { success: false, error: readErr.message };
+
+  const before = parseBookingSettingsRaw((data as { booking_settings?: unknown } | null)?.booking_settings);
+  const after: Record<string, unknown> = { ...before };
+  let touched = false;
+  for (const k of DISCOUNT_KEYS) {
+    if (input.patch && k in input.patch) { after[k] = input.patch[k]; touched = true; }
+  }
+  if (!touched) return { success: false, error: 'Nothing to save.' };
+
+  const { error } = await admin
+    .from('users')
+    .update({ booking_settings: JSON.stringify(after) } as unknown as never)
+    .eq('id', input.user_id);
+  if (error) return { success: false, error: error.message };
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+// ─────────────────────────────────────────────────────────────────────────
 // COMP CODES — platform "Subscription Promotions" v1 (comp codes only).
 // A code grants free access (tier for N months) when a DJ redeems it; no card,
 // no Stripe. Redemption itself happens in /api/comp-codes/redeem — these
