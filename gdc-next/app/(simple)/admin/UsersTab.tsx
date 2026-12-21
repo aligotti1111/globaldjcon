@@ -9,6 +9,7 @@ import { useState, useMemo } from 'react';
 import styles from './admin.module.css';
 import { setUserDisabledAction, updateUserAction } from './actions';
 import type { AdminUserRow } from './page';
+import EditUserModal from './EditUserModal';
 
 interface Props {
   role: 'dj' | 'host' | 'venue';
@@ -20,14 +21,19 @@ interface Props {
   disabledMap: Record<string, boolean>;
   /** Flip a row's disabled state in the parent after a successful toggle. */
   onToggleDisabled: (id: string, disabled: boolean) => void;
-  onEdit: (id: string) => void;
+  /** Kept for compatibility; no longer opens a modal (editing is inline). */
+  onEdit?: (id: string) => void;
   /** Kept for compatibility; deletion was replaced by disable/enable. */
   onDelete?: (id: string) => void;
   onUpdate: (user: AdminUserRow) => void;
+  /** Update the cached email for a row after an inline email change. */
+  onEmailUpdate?: (id: string, email: string) => void;
 }
 
-export default function UsersTab({ role, users, emailMap, lastLoginMap, disabledMap, onToggleDisabled, onEdit, onUpdate }: Props) {
+export default function UsersTab({ role, users, emailMap, lastLoginMap, disabledMap, onToggleDisabled, onUpdate, onEmailUpdate }: Props) {
   const [search, setSearch] = useState('');
+  // Which row is expanded for inline editing (null = all collapsed).
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -160,10 +166,17 @@ export default function UsersTab({ role, users, emailMap, lastLoginMap, disabled
               : 'Never';
             const accessLabel = accessUntil(u);
             const planName = planTypeLabel(u);
+            const expanded = expandedId === u.id;
+            const toggle = () => setExpandedId(expanded ? null : u.id);
 
             return (
-              <div key={u.id} className={styles.adminRow}>
-                <div className={styles.arName}>
+              <div key={u.id}>
+              <div
+                className={styles.adminRow}
+                onClick={toggle}
+                style={{ cursor: 'pointer', borderBottom: expanded ? 'none' : undefined }}
+              >
+                <div className={styles.arName} onClick={(e) => e.stopPropagation()}>
                   {u.slug ? (
                     <a
                       href={`/${u.slug}`}
@@ -211,13 +224,13 @@ export default function UsersTab({ role, users, emailMap, lastLoginMap, disabled
                   {accessLabel}
                 </div>
 
-                <div style={{ display: 'flex', gap: '.4rem', flex: '0 0 240px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: '.4rem', flex: '0 0 240px', justifyContent: 'flex-end', flexWrap: 'wrap' }} onClick={(e) => e.stopPropagation()}>
                 <button
                   type="button"
-                  onClick={() => onEdit(u.id)}
+                  onClick={toggle}
                   className={`${styles.btn} ${styles.btnAdmin} ${styles.btnSmall}`}
                 >
-                  Edit
+                  {expanded ? 'Close' : 'Edit'}
                 </button>
                 {needsVerify && (
                   <button
@@ -240,6 +253,20 @@ export default function UsersTab({ role, users, emailMap, lastLoginMap, disabled
                   {disabledMap[u.id] ? 'Enable' : 'Disable'}
                 </button>
                 </div>
+              </div>
+              {expanded && (
+                <EditUserModal
+                  inline
+                  user={u}
+                  email={email}
+                  onClose={() => setExpandedId(null)}
+                  onSaved={(savedUser, newEmail) => {
+                    onUpdate(savedUser);
+                    if (newEmail && onEmailUpdate) onEmailUpdate(savedUser.id, newEmail);
+                    setExpandedId(null);
+                  }}
+                />
+              )}
               </div>
             );
           })}
