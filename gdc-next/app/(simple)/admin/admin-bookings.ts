@@ -125,6 +125,13 @@ export interface AdminBookingSearch {
   eventTypes?: string[];
   venueBucket?: 'all' | 'club' | 'bar' | 'other'; // club only
   when?: 'all' | 'upcoming' | 'past';
+  // A specific event date (YYYY-MM-DD). When set, only bookings ON that date.
+  // Works alongside the search term and every other filter.
+  on?: string;
+  // Result order. 'recent' = newest-created first (default, stable). 'date_asc'
+  // / 'date_desc' sort by the EVENT date so the admin can scan chronologically
+  // while still searching/filtering.
+  sort?: 'recent' | 'date_asc' | 'date_desc';
 }
 
 export interface AdminBookingPage {
@@ -162,11 +169,17 @@ export async function searchAdminBookings(args: AdminBookingSearch = {}): Promis
   // the client can show "Page X of Y" without a second query.
   let qb = admin
     .from('bookings')
-    .select(LIST_COLS, { count: 'exact' })
-    // Stable ordering: created_at desc, id as a deterministic tiebreaker so a row
-    // never jumps between pages when two share a created_at.
-    .order('created_at', { ascending: false })
-    .order('id', { ascending: false });
+    .select(LIST_COLS, { count: 'exact' });
+  // Ordering. Default: newest-created first (stable). The admin can instead sort
+  // by the EVENT date, ascending or descending. `id` is always the final
+  // tiebreaker so a row never jumps between pages when two share a sort value.
+  if (args.sort === 'date_asc') {
+    qb = qb.order('event_date', { ascending: true }).order('id', { ascending: false });
+  } else if (args.sort === 'date_desc') {
+    qb = qb.order('event_date', { ascending: false }).order('id', { ascending: false });
+  } else {
+    qb = qb.order('created_at', { ascending: false }).order('id', { ascending: false });
+  }
 
   if (q) {
     const term = likeValue(q);
@@ -192,6 +205,9 @@ export async function searchAdminBookings(args: AdminBookingSearch = {}): Promis
   }
   if (args.when === 'upcoming') qb = qb.gte('event_date', todayStr);
   else if (args.when === 'past') qb = qb.lt('event_date', todayStr);
+  // A specific date wins over the upcoming/past window, and ANDs with search +
+  // every other filter.
+  if (args.on && /^\d{4}-\d{2}-\d{2}$/.test(args.on)) qb = qb.eq('event_date', args.on);
 
   qb = qb.range(from, to);
 
