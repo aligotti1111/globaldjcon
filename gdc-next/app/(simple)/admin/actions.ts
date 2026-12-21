@@ -944,11 +944,46 @@ export async function setUserPasswordAction(input: {
 // just renders label/value rows.
 // ─────────────────────────────────────────────────────────────────────────
 
-export interface BookingSettingRow { label: string; value: string }
+// The editable booking-config values the admin can change here. Numbers come
+// back as numbers (or null), toggles as booleans, text as strings. The complex
+// editors (packages, add-ons, rider builder, per-day calendar) stay the DJ's —
+// only the scalar config lives here.
+export interface DjBookingSettingsData {
+  dj_type: string;
+  booking_enabled: boolean;
+  rate_currency: string;
+  // Club / bar
+  global_rate_type: string;        // 'flat' | 'hourly' | 'offers'
+  rate_with_system: number | null;
+  rate_with_decks: number | null;
+  rate_no_equip: number | null;
+  rate_hourly_with_system: number | null;
+  rate_hourly_with_decks: number | null;
+  rate_hourly_no_equip: number | null;
+  club_bookings_per_day: number | null;
+  booking_window_months: number | null;
+  equip: 'full' | 'decks' | 'none' | '';
+  rider_enabled: boolean;
+  guestlist_enabled: boolean;
+  // Mobile
+  mob_deposit_pct: number | null;
+  mob_bookings_per_day: number | null;
+  mob_booking_window: number | null;
+  // Read-only context
+  packages_summary: string;
+  addons_count: number;
+  sale_percent: number;
+  promo_count: number;
+}
+
+function numOrNull(v: unknown): number | null {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : null;
+}
 
 export async function getDjBookingSettingsAction(input: {
   user_id: string;
-}): Promise<{ success: boolean; rows?: BookingSettingRow[]; error?: string }> {
+}): Promise<{ success: boolean; data?: DjBookingSettingsData; error?: string }> {
   await requireAdmin();
   if (!input.user_id) return { success: false, error: 'user_id required' };
   const admin = untyped(createAdminClient());
@@ -960,65 +995,94 @@ export async function getDjBookingSettingsAction(input: {
   if (error) return { success: false, error: error.message };
   const row = (data as Record<string, unknown> | null) || {};
   const s = parseBookingSettingsRaw(row.booking_settings);
-  const djType = (row.dj_type as string) || '';
-  const isMobile = djType === 'mobile';
 
-  const sym = ((): string => {
-    const cur = (typeof s.rate_currency === 'string' ? s.rate_currency : 'USD').toUpperCase();
-    const map: Record<string, string> = { USD: '$', EUR: '€', GBP: '£', CAD: 'C$', AUD: 'A$' };
-    return map[cur] || `${cur} `;
-  })();
-  const money = (v: unknown): string => {
-    const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : NaN;
-    return Number.isFinite(n) && n > 0 ? `${sym}${n.toLocaleString()}` : '—';
+  const packs = (s.mob_packages && typeof s.mob_packages === 'object') ? s.mob_packages as Record<string, unknown[]> : {};
+  const packCounts = Object.entries(packs)
+    .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.length : 0}`)
+    .filter((x) => !x.endsWith(': 0'));
+  const sale = (s.sale && typeof s.sale === 'object') ? s.sale as { percent?: number } : {};
+
+  return {
+    success: true,
+    data: {
+      dj_type: (row.dj_type as string) || '',
+      booking_enabled: s.booking_enabled === true,
+      rate_currency: typeof s.rate_currency === 'string' ? s.rate_currency : 'USD',
+      global_rate_type: (s.global_rate_type as string) || 'flat',
+      rate_with_system: numOrNull(s.rate_with_system),
+      rate_with_decks: numOrNull(s.rate_with_decks),
+      rate_no_equip: numOrNull(s.rate_no_equip),
+      rate_hourly_with_system: numOrNull(s.rate_hourly_with_system),
+      rate_hourly_with_decks: numOrNull(s.rate_hourly_with_decks),
+      rate_hourly_no_equip: numOrNull(s.rate_hourly_no_equip),
+      club_bookings_per_day: numOrNull(s.club_bookings_per_day),
+      booking_window_months: numOrNull(s.booking_window_months),
+      equip: s.equip_full ? 'full' : s.equip_decks ? 'decks' : s.equip_none ? 'none' : '',
+      rider_enabled: s.rider_enabled === true,
+      guestlist_enabled: s.guestlist_enabled === true,
+      mob_deposit_pct: numOrNull(s.mob_deposit_pct),
+      mob_bookings_per_day: numOrNull(s.mob_bookings_per_day),
+      mob_booking_window: numOrNull(s.mob_booking_window),
+      packages_summary: packCounts.length ? packCounts.join(', ') : 'None',
+      addons_count: Array.isArray(s.mob_addons) ? s.mob_addons.length : 0,
+      sale_percent: typeof sale.percent === 'number' ? sale.percent : 0,
+      promo_count: Array.isArray(s.promo_codes) ? s.promo_codes.length : 0,
+    },
   };
-  const yn = (v: unknown): string => (v === true ? 'On' : 'Off');
+}
 
-  const rows: BookingSettingRow[] = [];
-  rows.push({ label: 'DJ type', value: djType ? (isMobile ? 'Mobile' : 'Club / Bar') : '—' });
-  rows.push({ label: 'Booking enabled', value: yn(s.booking_enabled) });
-  rows.push({ label: 'Currency', value: (typeof s.rate_currency === 'string' ? s.rate_currency : 'USD').toUpperCase() });
+// Save the admin-editable booking-config scalars back into booking_settings,
+// leaving every other setting (packages, calendar, discounts, rider) intact.
+export async function setDjBookingSettingsAction(input: {
+  user_id: string;
+  patch: Partial<DjBookingSettingsData>;
+}): Promise<{ success: boolean; error?: string }> {
+  await requireAdmin();
+  if (!input.user_id) return { success: false, error: 'user_id required' };
+  const admin = untyped(createAdminClient());
+  const { data, error: readErr } = await admin
+    .from('users')
+    .select('booking_settings')
+    .eq('id', input.user_id)
+    .maybeSingle();
+  if (readErr) return { success: false, error: readErr.message };
 
-  if (isMobile) {
-    const depPct = typeof s.mob_deposit_pct === 'number' ? s.mob_deposit_pct : Number(s.mob_deposit_pct);
-    rows.push({ label: 'Deposit', value: Number.isFinite(depPct) && depPct > 0 ? `${depPct}%` : '—' });
-    rows.push({ label: 'Bookings per day', value: String(s.mob_bookings_per_day ?? 1) });
-    rows.push({ label: 'Booking window', value: `${s.mob_booking_window ?? 24} months` });
-    // Packages, counted per event type.
-    const packs = (s.mob_packages && typeof s.mob_packages === 'object') ? s.mob_packages as Record<string, unknown[]> : {};
-    const packCounts = Object.entries(packs)
-      .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.length : 0}`)
-      .filter((x) => !x.endsWith(': 0'));
-    rows.push({ label: 'Packages', value: packCounts.length ? packCounts.join(', ') : 'None' });
-    const addons = Array.isArray(s.mob_addons) ? s.mob_addons.length : 0;
-    rows.push({ label: 'Add-ons', value: addons ? String(addons) : 'None' });
-  } else {
-    const rt = (s.global_rate_type as string) || 'flat';
-    rows.push({ label: 'Rate type', value: rt === 'offers' ? 'Open to offers' : rt.charAt(0).toUpperCase() + rt.slice(1) });
-    if (rt === 'hourly') {
-      rows.push({ label: 'Hourly · full system', value: money(s.rate_hourly_with_system) });
-      rows.push({ label: 'Hourly · decks only', value: money(s.rate_hourly_with_decks) });
-      rows.push({ label: 'Hourly · no equipment', value: money(s.rate_hourly_no_equip) });
-    } else if (rt !== 'offers') {
-      rows.push({ label: 'Rate · full system', value: money(s.rate_with_system) });
-      rows.push({ label: 'Rate · decks only', value: money(s.rate_with_decks) });
-      rows.push({ label: 'Rate · no equipment', value: money(s.rate_no_equip) });
-    }
-    rows.push({ label: 'Bookings per day', value: String(s.club_bookings_per_day ?? 1) });
-    rows.push({ label: 'Booking window', value: `${s.booking_window_months ?? 12} months` });
-    const equip = s.equip_full ? 'Provides full system' : s.equip_decks ? 'Provides decks only' : s.equip_none ? 'Needs venue equipment' : '—';
-    rows.push({ label: 'Equipment', value: equip });
-    rows.push({ label: 'Rider step', value: yn(s.rider_enabled) });
-    rows.push({ label: 'Guest list step', value: yn(s.guestlist_enabled) });
+  const after = parseBookingSettingsRaw((data as { booking_settings?: unknown } | null)?.booking_settings);
+  const p = input.patch || {};
+
+  // Simple fields map 1:1.
+  if ('booking_enabled' in p) after.booking_enabled = !!p.booking_enabled;
+  if ('rate_currency' in p) after.rate_currency = String(p.rate_currency || 'USD').toUpperCase();
+  if ('global_rate_type' in p) {
+    after.global_rate_type = p.global_rate_type || 'flat';
+    after.allow_offers = p.global_rate_type === 'offers';
+  }
+  const numKeys: (keyof DjBookingSettingsData)[] = [
+    'rate_with_system', 'rate_with_decks', 'rate_no_equip',
+    'rate_hourly_with_system', 'rate_hourly_with_decks', 'rate_hourly_no_equip',
+    'club_bookings_per_day', 'booking_window_months',
+    'mob_deposit_pct', 'mob_bookings_per_day', 'mob_booking_window',
+  ];
+  for (const k of numKeys) {
+    if (k in p) after[k] = p[k] == null ? null : Number(p[k]);
+  }
+  if ('rider_enabled' in p) after.rider_enabled = !!p.rider_enabled;
+  if ('guestlist_enabled' in p) after.guestlist_enabled = !!p.guestlist_enabled;
+  // Equipment is three mutually-exclusive booleans.
+  if ('equip' in p) {
+    after.equip_full = p.equip === 'full';
+    after.equip_decks = p.equip === 'decks';
+    after.equip_none = p.equip === 'none';
   }
 
-  // Discounts summary (shared by both types).
-  const sale = (s.sale && typeof s.sale === 'object') ? s.sale as { percent?: number } : {};
-  rows.push({ label: 'Active sale', value: sale.percent && sale.percent > 0 ? `${sale.percent}% off` : 'None' });
-  const codes = Array.isArray(s.promo_codes) ? s.promo_codes.length : 0;
-  rows.push({ label: 'Promo codes', value: codes ? String(codes) : 'None' });
+  const { error } = await admin
+    .from('users')
+    .update({ booking_settings: JSON.stringify(after) } as unknown as never)
+    .eq('id', input.user_id);
+  if (error) return { success: false, error: error.message };
 
-  return { success: true, rows };
+  revalidatePath('/admin');
+  return { success: true };
 }
 
 // ─────────────────────────────────────────────────────────────────────────
