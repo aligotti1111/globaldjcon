@@ -969,6 +969,11 @@ export interface DjBookingSettingsData {
   mob_deposit_pct: number | null;
   mob_bookings_per_day: number | null;
   mob_booking_window: number | null;
+  // Shared settings (mirror the DJ Settings page)
+  require_contract: boolean;
+  tax_enabled: boolean;
+  tax_pct: number | null;
+  partial_fill: boolean;
   // Read-only context
   packages_summary: string;
   addons_count: number;
@@ -1001,6 +1006,7 @@ export async function getDjBookingSettingsAction(input: {
     .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.length : 0}`)
     .filter((x) => !x.endsWith(': 0'));
   const sale = (s.sale && typeof s.sale === 'object') ? s.sale as { percent?: number } : {};
+  const isMobile = (row.dj_type as string) === 'mobile';
 
   return {
     success: true,
@@ -1023,6 +1029,10 @@ export async function getDjBookingSettingsAction(input: {
       mob_deposit_pct: numOrNull(s.mob_deposit_pct),
       mob_bookings_per_day: numOrNull(s.mob_bookings_per_day),
       mob_booking_window: numOrNull(s.mob_booking_window),
+      require_contract: s.require_contract === true,
+      tax_enabled: s.tax_enabled === true,
+      tax_pct: numOrNull(s.tax_pct),
+      partial_fill: isMobile ? s.mob_partial_fill === true : s.club_partial_fill === true,
       packages_summary: packCounts.length ? packCounts.join(', ') : 'None',
       addons_count: Array.isArray(s.mob_addons) ? s.mob_addons.length : 0,
       sale_percent: typeof sale.percent === 'number' ? sale.percent : 0,
@@ -1042,12 +1052,14 @@ export async function setDjBookingSettingsAction(input: {
   const admin = untyped(createAdminClient());
   const { data, error: readErr } = await admin
     .from('users')
-    .select('booking_settings')
+    .select('booking_settings, dj_type')
     .eq('id', input.user_id)
     .maybeSingle();
   if (readErr) return { success: false, error: readErr.message };
 
-  const after = parseBookingSettingsRaw((data as { booking_settings?: unknown } | null)?.booking_settings);
+  const dataRow = (data as { booking_settings?: unknown; dj_type?: string } | null) || {};
+  const after = parseBookingSettingsRaw(dataRow.booking_settings);
+  const isMobile = dataRow.dj_type === 'mobile';
   const p = input.patch || {};
 
   // Simple fields map 1:1.
@@ -1068,6 +1080,14 @@ export async function setDjBookingSettingsAction(input: {
   }
   if ('rider_enabled' in p) after.rider_enabled = !!p.rider_enabled;
   if ('guestlist_enabled' in p) after.guestlist_enabled = !!p.guestlist_enabled;
+  if ('require_contract' in p) after.require_contract = !!p.require_contract;
+  if ('tax_enabled' in p) after.tax_enabled = !!p.tax_enabled;
+  if ('tax_pct' in p) after.tax_pct = p.tax_pct == null ? null : Number(p.tax_pct);
+  // Partial-fill lives under a type-specific key.
+  if ('partial_fill' in p) {
+    if (isMobile) after.mob_partial_fill = !!p.partial_fill;
+    else after.club_partial_fill = !!p.partial_fill;
+  }
   // Equipment is three mutually-exclusive booleans.
   if ('equip' in p) {
     after.equip_full = p.equip === 'full';
