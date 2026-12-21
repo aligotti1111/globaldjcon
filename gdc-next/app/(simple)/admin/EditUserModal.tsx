@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from 'react';
 import styles from './admin.module.css';
-import { updateUserAction, getUserEmailAction, grantCompAction, clearCompAction, getContractUsageAction, setContractUsageAction, getDjPayDiscountAction, setDjDiscountsAction, setUserPasswordAction, getDjBookingSettingsAction, setDjBookingSettingsAction, type ContractUsageInfo, type DjBookingSettingsData } from './actions';
+import { updateUserAction, getUserEmailAction, grantCompAction, clearCompAction, getContractUsageAction, setContractUsageAction, getDjPayDiscountAction, setDjDiscountsAction, setUserPasswordAction, getDjBookingSettingsAction, setDjBookingSettingsAction, cancelUserSubscriptionAction, type ContractUsageInfo, type DjBookingSettingsData } from './actions';
 import type { AdminUserRow } from './page';
 import { COUNTRIES, US_STATES, TRAVEL_DISTANCES } from '../../(main)/update-dj-profile/constants';
 import DiscountsSection from '../../(main)/update-dj-profile/DiscountsSection';
@@ -235,6 +235,23 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
     setPwSaving(false);
     if (r.success) { setPwMsg({ msg: '✓ Password updated.', ok: true }); setNewPassword(''); }
     else setPwMsg({ msg: '✗ ' + (r.error || 'Could not update.'), ok: false });
+  }
+
+  // ── Cancel subscription (admin) ──────────────────────────────────
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [cancelMsg, setCancelMsg] = useState<{ msg: string; ok: boolean } | null>(null);
+  async function cancelSubscription() {
+    if (!user?.id) return;
+    if (!window.confirm('Cancel this subscription at the end of the current billing period? They keep access until then; no further charges.')) return;
+    setCancelBusy(true);
+    setCancelMsg(null);
+    const r = await cancelUserSubscriptionAction({ user_id: user.id });
+    setCancelBusy(false);
+    if (r.success) {
+      setCancelMsg({ msg: r.canceledAt ? `✓ Will cancel on ${new Date(r.canceledAt).toLocaleDateString()}.` : '✓ Set to cancel at period end.', ok: true });
+    } else {
+      setCancelMsg({ msg: '✗ ' + (r.error || 'Could not cancel.'), ok: false });
+    }
   }
 
   // ── Banner upload (admin, for any DJ) ────────────────────────────
@@ -842,6 +859,31 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
           </div>
         </div>
 
+        {/* Cancel subscription — only for an active paid Stripe subscription.
+            Cancels at the end of the current period (keeps access until then). */}
+        {isSubscribed && (() => {
+          const cancelScheduled = (user as unknown as { cancel_at_period_end?: boolean }).cancel_at_period_end === true;
+          return (
+          <div style={{ marginTop: '.9rem' }}>
+            <button
+              type="button"
+              onClick={cancelSubscription}
+              disabled={cancelBusy || cancelScheduled}
+              className={`${styles.btn} ${styles.btnOutline}`}
+              style={{ borderColor: '#ff8b8b', color: '#ff8b8b', opacity: (cancelBusy || cancelScheduled) ? 0.6 : 1 }}
+            >
+              {cancelScheduled ? 'Cancellation scheduled' : cancelBusy ? 'Canceling…' : 'Cancel subscription'}
+            </button>
+            {cancelMsg && (
+              <p className={styles.formHint} style={{ color: cancelMsg.ok ? 'var(--neon,#00e0a4)' : '#ff6b6b' }}>{cancelMsg.msg}</p>
+            )}
+            <p className={styles.formHint} style={{ color: 'var(--muted)' }}>
+              Cancels the paid plan at the end of the current billing period. They keep access until then; no further charges.
+            </p>
+          </div>
+          );
+        })()}
+
         {/* Contracts used this cycle — only for DJs with a live allowance
             (subscribed, comp, or promo). Admin edits the USED count; the ALLOWED
             number is the plan's and isn't editable here. */}
@@ -1000,6 +1042,16 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
                               <div className={styles.formGroup}>
                                 <label className={styles.formLabel}>Package name</label>
                                 <input className={styles.formInput} value={String(pkg.title ?? '')} onChange={(e) => patchPackage(et, i, { title: e.target.value })} />
+                              </div>
+                              <div className={styles.formGroup}>
+                                <label className={styles.formLabel}>Details / description</label>
+                                <textarea
+                                  className={styles.formTextarea}
+                                  value={String(pkg.details ?? '')}
+                                  onChange={(e) => patchPackage(et, i, { details: e.target.value })}
+                                  style={{ minHeight: 72 }}
+                                />
+                                <p className={styles.formHint} style={{ color: 'var(--muted)' }}>What the package includes. May contain the DJ’s formatting.</p>
                               </div>
                               <label className={styles.flagLabel} style={{ margin: '.5rem 0' }}>
                                 <input type="checkbox" checked={reqAll} onChange={(e) => patchPackage(et, i, { reqAll: e.target.checked })} style={{ accentColor: 'var(--admin)' }} />
