@@ -555,6 +555,13 @@
   min-width: 0;
 }
 
+/* Inline editor embedded in an expanded account row (not a modal). */
+.editInline {
+  padding: 1.25rem 1.25rem 1.5rem;
+  border-top: 1px solid var(--border);
+  background: rgba(255, 255, 255, .015);
+}
+
 @media (max-width: 680px) {
   .editLayout { grid-template-columns: 1fr; }
   .editNav {
