@@ -135,6 +135,11 @@ export interface AdminBookingSearch {
   // / 'date_desc' sort by the EVENT date so the admin can scan chronologically
   // while still searching/filtering.
   sort?: 'recent' | 'date_asc' | 'date_desc';
+  // Booking status bucket:
+  //   confirmed   → status = 'approved' (a live, accepted booking)
+  //   cancelled   → status = 'cancelled'
+  //   unconfirmed → everything else (pending request, denied, …)
+  status?: 'all' | 'confirmed' | 'unconfirmed' | 'cancelled';
 }
 
 export interface AdminBookingPage {
@@ -211,6 +216,10 @@ export async function searchAdminBookings(args: AdminBookingSearch = {}): Promis
   // A specific date wins over the upcoming/past window, and ANDs with search +
   // every other filter.
   if (args.on && /^\d{4}-\d{2}-\d{2}$/.test(args.on)) qb = qb.eq('event_date', args.on);
+  // Status bucket — ANDs with everything else.
+  if (args.status === 'confirmed') qb = qb.eq('status', 'approved');
+  else if (args.status === 'cancelled') qb = qb.eq('status', 'cancelled');
+  else if (args.status === 'unconfirmed') qb = qb.not('status', 'in', '("approved","cancelled")');
 
   qb = qb.range(from, to);
 
