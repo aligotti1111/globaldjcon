@@ -326,12 +326,12 @@ export default function MobileMenu() {
                 <IconArchive />Past Bookings
               </Link>
             )}
-            {!isDj && !isStaff && (
+            {!isDj && !isStaff && !pureAdmin && (
               <Link href="/upcoming-events" onClick={close} className="mobile-menu-item">
                 <IconClock />Upcoming Events{upcomingCount > 0 ? ` (${upcomingCount})` : ''}
               </Link>
             )}
-            {!isDj && !isStaff && (
+            {!isDj && !isStaff && !pureAdmin && (
               <Link href="/past-events" onClick={close} className="mobile-menu-item">
                 <IconClock />Past Events
               </Link>
