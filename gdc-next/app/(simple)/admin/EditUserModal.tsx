@@ -26,9 +26,12 @@ interface Props {
   email: string;
   onClose: () => void;
   onSaved: (user: AdminUserRow, newEmail: string | null) => void;
+  /** When true, render the editor inline (no modal backdrop) so it can be
+   *  embedded in an expanded account row instead of a popup. */
+  inline?: boolean;
 }
 
-export default function EditUserModal({ user, email: initialEmail, onClose, onSaved }: Props) {
+export default function EditUserModal({ user, email: initialEmail, onClose, onSaved, inline = false }: Props) {
   // Form state — initialized from user prop, updated by inputs
   const [emailInput, setEmailInput] = useState(initialEmail);
   const [emailLoading, setEmailLoading] = useState(false);
@@ -459,17 +462,15 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
     }
   }
 
-  return (
-    <div className={styles.modalBackdrop} onClick={onClose}>
-      <div
-        className={styles.editModalBox}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className={styles.modalHeader}>
-          <div className={styles.modalTitle} style={{ color: 'var(--admin)' }}>Edit Account</div>
-          <button onClick={onClose} className={styles.modalCloseBtn}>×</button>
-        </div>
-        <div className={styles.modalSub}>
+  const body = (
+      <>
+        {!inline && (
+          <div className={styles.modalHeader}>
+            <div className={styles.modalTitle} style={{ color: 'var(--admin)' }}>Edit Account</div>
+            <button onClick={onClose} className={styles.modalCloseBtn}>×</button>
+          </div>
+        )}
+        <div className={styles.modalSub} style={inline ? { marginTop: 0 } : undefined}>
           {(user.name || user.venue_name || 'Account')} • {(user.role || '').toUpperCase()}
         </div>
 
@@ -1236,6 +1237,17 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
             </span>
           )}
         </div>
+      </>
+  );
+
+  // Inline mode (embedded in an expanded account row) — no backdrop.
+  if (inline) {
+    return <div className={styles.editInline}>{body}</div>;
+  }
+  return (
+    <div className={styles.modalBackdrop} onClick={onClose}>
+      <div className={styles.editModalBox} onClick={(e) => e.stopPropagation()}>
+        {body}
       </div>
     </div>
   );
