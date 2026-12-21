@@ -1064,6 +1064,31 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
                                   placeholder="What the package includes…"
                                 />
                               </div>
+                              {/* Photos — main photo + up to 3 extras. */}
+                              <div className={styles.formGroup}>
+                                <label className={styles.formLabel}>Photos</label>
+                                {(() => {
+                                  const extras = Array.isArray(pkg.photos) ? (pkg.photos as string[]) : [];
+                                  const setExtra = (idx: number, v: string | null) => {
+                                    const next = extras.slice();
+                                    if (v == null) next.splice(idx, 1); else next[idx] = v;
+                                    patchPackage(et, i, { photos: next });
+                                  };
+                                  const addExtra = (v: string | null) => { if (v) patchPackage(et, i, { photos: [...extras, v] }); };
+                                  return (
+                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.5rem', alignItems: 'flex-start' }}>
+                                      <PhotoEdit userId={user.id} url={(pkg.photo as string) || null} onChange={(v) => patchPackage(et, i, { photo: v })} />
+                                      {extras.map((ph, pi) => (
+                                        <PhotoEdit key={pi} userId={user.id} url={ph} onChange={(v) => setExtra(pi, v)} />
+                                      ))}
+                                      {extras.length < 3 && (
+                                        <PhotoEdit userId={user.id} url={null} onChange={addExtra} />
+                                      )}
+                                    </div>
+                                  );
+                                })()}
+                                <p className={styles.formHint} style={{ color: 'var(--muted)' }}>First is the main photo shown on the card. Recommended square.</p>
+                              </div>
                               <label className={styles.flagLabel} style={{ margin: '.5rem 0' }}>
                                 <input type="checkbox" checked={reqAll} onChange={(e) => patchPackage(et, i, { reqAll: e.target.checked })} style={{ accentColor: 'var(--admin)' }} />
                                 <span>Price on request (no auto-quote)</span>
@@ -1120,6 +1145,10 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
                             <div className={styles.formGroup}>
                               <label className={styles.formLabel}>Details / description</label>
                               <RichTextEditor value={String(a.details ?? '')} onChange={(html) => patchAddon(ai, { details: html })} placeholder="What this add-on includes…" />
+                            </div>
+                            <div className={styles.formGroup}>
+                              <label className={styles.formLabel}>Photo</label>
+                              <PhotoEdit userId={user.id} url={(a.photo as string) || null} onChange={(v) => patchAddon(ai, { photo: v })} />
                             </div>
                             <label className={styles.flagLabel} style={{ marginTop: '.4rem' }}>
                               <input type="checkbox" checked={a.active === true} onChange={(e) => patchAddon(ai, { active: e.target.checked })} style={{ accentColor: 'var(--admin)' }} />
@@ -1343,6 +1372,54 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
       <div className={styles.editModalBox} onClick={(e) => e.stopPropagation()}>
         {body}
       </div>
+    </div>
+  );
+}
+
+// A small image slot: shows the current photo (or an "add" placeholder) with
+// Replace / Remove. Uploads via the admin image route and reports the new URL.
+function PhotoEdit({ userId, url, onChange, size = 76 }: { userId: string; url: string | null; onChange: (url: string | null) => void; size?: number }) {
+  const [busy, setBusy] = useState(false);
+  async function upload(file: File) {
+    if (!file.type.startsWith('image/')) return;
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append('user_id', userId);
+      fd.append('file', file);
+      const res = await fetch('/api/admin/upload-image', { method: 'POST', body: fd });
+      const j = await res.json();
+      if (res.ok && j.url) onChange(j.url);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div style={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
+      <label
+        style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          width: size, height: size, borderRadius: 8, cursor: busy ? 'wait' : 'pointer',
+          border: '1px solid var(--border, rgba(255,255,255,.18))', overflow: 'hidden',
+          background: url ? `#0b0b12 center/cover no-repeat url(${url})` : 'rgba(255,255,255,.03)',
+          color: 'var(--muted)', fontSize: '.7rem', textAlign: 'center',
+        }}
+        title={url ? 'Replace photo' : 'Add photo'}
+      >
+        {!url && (busy ? '…' : '+ Photo')}
+        <input type="file" accept="image/*" style={{ display: 'none' }} disabled={busy}
+          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) upload(f); }} />
+      </label>
+      {url && (
+        <button
+          type="button"
+          onClick={() => onChange(null)}
+          aria-label="Remove photo"
+          style={{ position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: '50%', border: 'none', background: '#d64545', color: '#fff', cursor: 'pointer', fontSize: 12, lineHeight: 1 }}
+        >
+          ×
+        </button>
+      )}
     </div>
   );
 }
