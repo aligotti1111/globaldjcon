@@ -1,4 +1,4 @@
-'use client';
+='use client';
 
 // Admin → Bookings. See ALL bookings across every DJ, search by DJ or host
 // (name/email), expand one to view its pipeline + details, and edit its fields
@@ -21,7 +21,7 @@ import type { UpcomingBooking, BookingPayment } from '@/app/(main)/upcoming-book
 import dynamic from 'next/dynamic';
 import type { EditSection } from '@/app/(main)/upcoming-bookings/BookingEditModal';
 const BookingEditModal = dynamic(() => import('@/app/(main)/upcoming-bookings/BookingEditModal'), { ssr: false });
-import { searchAdminBookings, getAdminBookingDetail, getAdminEventTypes, updateWeddingExtras, type AdminBookingRow, type AdminBookingDetail, type WeddingExtrasInput } from './admin-bookings';
+import { searchAdminBookings, getAdminBookingDetail, getAdminEventTypes, updateWeddingExtras, adminCancelBooking, type AdminBookingRow, type AdminBookingDetail, type WeddingExtrasInput } from './admin-bookings';
 
 const NEON = '#00e0a4';
 
@@ -416,6 +416,23 @@ export default function BookingsTab() {
   // then opens the returned document URL.
   const [contractBusy, setContractBusy] = useState(false);
   const [contractErr, setContractErr] = useState<string | null>(null);
+
+  // Admin cancel — flips the booking to cancelled (shows cancelled in both
+  // dashboards) and emails the DJ + host. No reason required.
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [cancelErr, setCancelErr] = useState<string | null>(null);
+  async function cancelBooking(bookingId: string) {
+    if (!window.confirm('Cancel this booking? The DJ and host will both be emailed, and it will show as cancelled in their dashboards.')) return;
+    setCancelBusy(true); setCancelErr(null);
+    try {
+      const res = await adminCancelBooking(bookingId);
+      if (!res.ok) { setCancelErr(res.error || 'Could not cancel the booking.'); return; }
+      await loadDetail(bookingId);
+      await runSearch(page);
+    } catch {
+      setCancelErr('Could not cancel the booking.');
+    } finally { setCancelBusy(false); }
+  }
   async function downloadContract(bookingId: string) {
     setContractBusy(true); setContractErr(null);
     try {
@@ -632,6 +649,25 @@ export default function BookingsTab() {
                     <div style={{ fontSize: '.72rem', color: '#9a9ab0', marginTop: 10, lineHeight: 1.5 }}>
                       Price, tax and deposit are shown for reference only and can’t be changed here. Admin edits apply immediately; the host is not emailed.
                     </div>
+
+                    {/* Admin cancel — the one admin action that DOES email both
+                        sides. Hidden once the booking is already cancelled. */}
+                    {r.status !== 'cancelled' && (
+                      <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,.08)' }}>
+                        <button
+                          type="button"
+                          style={{ background: 'transparent', border: '1px solid rgba(255,107,107,.5)', color: '#ff8a8a', borderRadius: 8, padding: '8px 14px', fontWeight: 700, fontSize: '.84rem', cursor: 'pointer', opacity: cancelBusy ? 0.6 : 1 }}
+                          disabled={cancelBusy}
+                          onClick={() => cancelBooking(r.id)}
+                        >
+                          {cancelBusy ? 'Cancelling…' : 'Cancel booking'}
+                        </button>
+                        <div style={{ fontSize: '.72rem', color: '#9a9ab0', marginTop: 6 }}>
+                          Marks it cancelled in the DJ’s and host’s dashboards and emails them both. No reason needed.
+                        </div>
+                        {cancelErr && <div style={{ color: '#ff6b6b', fontSize: '.78rem', marginTop: 6 }}>{cancelErr}</div>}
+                      </div>
+                    )}
 
                     {editSection && (
                       <BookingEditModal
