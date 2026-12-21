@@ -16,7 +16,10 @@
 //   admin-get-user-email.js → getUserEmailAction
 
 import { requireAdmin } from '@/lib/supabase/admin-auth';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { createAdminClient, resolveUserEmail } from '@/lib/supabase/admin';
+import { Resend } from 'resend';
+import { FROM } from '@/lib/emails/constants';
+import { emailTemplate } from '@/lib/emails/layout';
 import { getStripe } from '@/lib/stripe/server';
 import { revalidatePath } from 'next/cache';
 import crypto from 'crypto';
@@ -363,6 +366,67 @@ export async function setUserDisabledAction(
     .from('users')
     .update({ disabled } as unknown as never)
     .eq('id', userId);
+
+  // When an admin DISABLES a DJ, warn the hosts of that DJ's UPCOMING bookings
+  // so they can reach out and reconfirm. This is specifically an admin action —
+  // it has nothing to do with a lapsed subscription (that never disables the
+  // account or emails hosts). Best-effort: a mail failure never fails the
+  // disable. Nothing is sent on ENABLE.
+  if (disabled) {
+    try {
+      const { data: djRow } = await admin
+        .from('users')
+        .select('name, phone, email')
+        .eq('id', userId)
+        .maybeSingle<{ name: string | null; phone: string | null; email: string | null }>();
+      const djName = (djRow?.name || '').trim() || 'your DJ';
+      const djPhone = (djRow?.phone || '').trim();
+      const djEmail = (djRow?.email || '').trim() || (await resolveUserEmail(userId)) || '';
+
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const { data: upRows } = await admin
+        .from('bookings')
+        .select('id, event_date, venue_name, host_email, requester_id, requester_name, status')
+        .eq('dj_id', userId)
+        .gte('event_date', todayStr)
+        .neq('status', 'cancelled')
+        .order('event_date', { ascending: true });
+      const bookings = (upRows as { id: string; event_date: string | null; venue_name: string | null; host_email: string | null; requester_id: string | null; requester_name: string | null; status: string | null }[] | null) || [];
+
+      if (bookings.length && process.env.RESEND_API_KEY) {
+        const resend = new Resend(process.env.RESEND_API_KEY);
+        const contactBits = [
+          djEmail ? `Email: <a href="mailto:${djEmail}">${djEmail}</a>` : '',
+          djPhone ? `Phone: <a href="tel:${djPhone.replace(/[^0-9+]/g, '')}">${djPhone}</a>` : '',
+        ].filter(Boolean).join(' · ') || 'their contact details on your original booking confirmation';
+
+        for (const bk of bookings) {
+          const to = (bk.host_email || '').trim() || (bk.requester_id ? (await resolveUserEmail(bk.requester_id)) : null);
+          if (!to) continue;
+          const dateStr = bk.event_date
+            ? new Date(`${bk.event_date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+            : '';
+          const name = (bk.requester_name || '').trim().split(' ')[0] || 'there';
+          const where = (bk.venue_name || '').trim();
+          const html = emailTemplate(
+            `<h1 style="margin:0 0 10px;font-size:20px;color:#111;">Please reconfirm your upcoming event</h1>
+<p style="margin:0 0 12px;color:#333;font-size:15px;line-height:1.6;">Hi ${name}, the account for <strong>${djName}</strong> on Global DJ Connect is <strong>currently disabled</strong>. This affects your upcoming event${dateStr ? ` on <strong>${dateStr}</strong>` : ''}${where ? ` at ${where}` : ''}.</p>
+<p style="margin:0 0 12px;color:#333;font-size:15px;line-height:1.6;">Please reach out to ${djName} directly to reconfirm that your event is still going ahead:</p>
+<p style="margin:0 0 12px;color:#111;font-size:15px;line-height:1.6;">${contactBits}</p>
+<p style="margin:0;color:#777;font-size:12.5px;line-height:1.6;">This is an account status notice from Global DJ Connect — it is not about any payment.</p>`,
+          );
+          try {
+            await resend.emails.send({
+              from: FROM,
+              to,
+              subject: `Please reconfirm your upcoming event${dateStr ? ` — ${dateStr}` : ''}`,
+              html,
+            });
+          } catch { /* non-fatal — keep notifying the rest */ }
+        }
+      }
+    } catch { /* non-fatal — the disable itself already succeeded */ }
+  }
 
   revalidatePath('/admin');
   return { success: true };
