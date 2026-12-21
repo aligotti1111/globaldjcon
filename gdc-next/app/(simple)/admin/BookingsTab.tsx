@@ -1,4 +1,4 @@
-='use client';
+'use client';
 
 // Admin → Bookings. See ALL bookings across every DJ, search by DJ or host
 // (name/email), expand one to view its pipeline + details, and edit its fields
