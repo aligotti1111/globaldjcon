@@ -948,11 +948,27 @@ export async function setUserPasswordAction(input: {
 // back as numbers (or null), toggles as booleans, text as strings. The complex
 // editors (packages, add-ons, rider builder, per-day calendar) stay the DJ's —
 // only the scalar config lives here.
+// Unified, TYPE-AWARE booking config. The DJ stores several of these under
+// different keys per dj_type — the admin shouldn't have to know which:
+//   window_months     → booking_window_months (club) / mob_booking_window (mobile)
+//   bookings_per_day   → club_bookings_per_day (club) / mob_bookings_per_day (mobile)
+//   deposit_pct        → club_deposit_pct (club)      / mob_deposit_pct (mobile)
+//   partial_fill       → club_partial_fill (club)     / mob_partial_fill (mobile)
+// require_contract, tax_enabled, tax_pct are shared keys. Rates + equipment are
+// club-only and shown on their own tab; packages are the mobile equivalent.
 export interface DjBookingSettingsData {
   dj_type: string;
   booking_enabled: boolean;
   rate_currency: string;
-  // Club / bar
+  // Settings tab (mirrors the DJ Settings page; type-aware keys resolved below).
+  window_months: number | null;
+  bookings_per_day: number | null;
+  deposit_pct: number | null;
+  require_contract: boolean;
+  tax_enabled: boolean;
+  tax_pct: number | null;
+  partial_fill: boolean;
+  // Rates + equipment tab (club / bar).
   global_rate_type: string;        // 'flat' | 'hourly' | 'offers'
   rate_with_system: number | null;
   rate_with_decks: number | null;
@@ -960,21 +976,10 @@ export interface DjBookingSettingsData {
   rate_hourly_with_system: number | null;
   rate_hourly_with_decks: number | null;
   rate_hourly_no_equip: number | null;
-  club_bookings_per_day: number | null;
-  booking_window_months: number | null;
   equip: 'full' | 'decks' | 'none' | '';
   rider_enabled: boolean;
   guestlist_enabled: boolean;
-  // Mobile
-  mob_deposit_pct: number | null;
-  mob_bookings_per_day: number | null;
-  mob_booking_window: number | null;
-  // Shared settings (mirror the DJ Settings page)
-  require_contract: boolean;
-  tax_enabled: boolean;
-  tax_pct: number | null;
-  partial_fill: boolean;
-  // Read-only context
+  // Read-only context (mobile packages / add-ons + discount summary).
   packages_summary: string;
   addons_count: number;
   sale_percent: number;
@@ -1014,6 +1019,15 @@ export async function getDjBookingSettingsAction(input: {
       dj_type: (row.dj_type as string) || '',
       booking_enabled: s.booking_enabled === true,
       rate_currency: typeof s.rate_currency === 'string' ? s.rate_currency : 'USD',
+      // Type-aware reads.
+      window_months: numOrNull(isMobile ? s.mob_booking_window : s.booking_window_months),
+      bookings_per_day: numOrNull(isMobile ? s.mob_bookings_per_day : s.club_bookings_per_day),
+      deposit_pct: numOrNull(isMobile ? s.mob_deposit_pct : s.club_deposit_pct),
+      require_contract: s.require_contract === true,
+      tax_enabled: s.tax_enabled === true,
+      tax_pct: numOrNull(s.tax_pct),
+      partial_fill: isMobile ? s.mob_partial_fill === true : s.club_partial_fill === true,
+      // Rates + equipment (club).
       global_rate_type: (s.global_rate_type as string) || 'flat',
       rate_with_system: numOrNull(s.rate_with_system),
       rate_with_decks: numOrNull(s.rate_with_decks),
@@ -1021,18 +1035,9 @@ export async function getDjBookingSettingsAction(input: {
       rate_hourly_with_system: numOrNull(s.rate_hourly_with_system),
       rate_hourly_with_decks: numOrNull(s.rate_hourly_with_decks),
       rate_hourly_no_equip: numOrNull(s.rate_hourly_no_equip),
-      club_bookings_per_day: numOrNull(s.club_bookings_per_day),
-      booking_window_months: numOrNull(s.booking_window_months),
       equip: s.equip_full ? 'full' : s.equip_decks ? 'decks' : s.equip_none ? 'none' : '',
       rider_enabled: s.rider_enabled === true,
       guestlist_enabled: s.guestlist_enabled === true,
-      mob_deposit_pct: numOrNull(s.mob_deposit_pct),
-      mob_bookings_per_day: numOrNull(s.mob_bookings_per_day),
-      mob_booking_window: numOrNull(s.mob_booking_window),
-      require_contract: s.require_contract === true,
-      tax_enabled: s.tax_enabled === true,
-      tax_pct: numOrNull(s.tax_pct),
-      partial_fill: isMobile ? s.mob_partial_fill === true : s.club_partial_fill === true,
       packages_summary: packCounts.length ? packCounts.join(', ') : 'None',
       addons_count: Array.isArray(s.mob_addons) ? s.mob_addons.length : 0,
       sale_percent: typeof sale.percent === 'number' ? sale.percent : 0,
@@ -1062,32 +1067,46 @@ export async function setDjBookingSettingsAction(input: {
   const isMobile = dataRow.dj_type === 'mobile';
   const p = input.patch || {};
 
-  // Simple fields map 1:1.
+  const numOrNullIn = (v: unknown) => (v == null ? null : Number(v));
+
   if ('booking_enabled' in p) after.booking_enabled = !!p.booking_enabled;
   if ('rate_currency' in p) after.rate_currency = String(p.rate_currency || 'USD').toUpperCase();
-  if ('global_rate_type' in p) {
-    after.global_rate_type = p.global_rate_type || 'flat';
-    after.allow_offers = p.global_rate_type === 'offers';
+
+  // Type-aware writes: each unified field goes to the right per-type key.
+  if ('window_months' in p) {
+    if (isMobile) after.mob_booking_window = numOrNullIn(p.window_months);
+    else after.booking_window_months = numOrNullIn(p.window_months);
   }
-  const numKeys: (keyof DjBookingSettingsData)[] = [
-    'rate_with_system', 'rate_with_decks', 'rate_no_equip',
-    'rate_hourly_with_system', 'rate_hourly_with_decks', 'rate_hourly_no_equip',
-    'club_bookings_per_day', 'booking_window_months',
-    'mob_deposit_pct', 'mob_bookings_per_day', 'mob_booking_window',
-  ];
-  for (const k of numKeys) {
-    if (k in p) after[k] = p[k] == null ? null : Number(p[k]);
+  if ('bookings_per_day' in p) {
+    if (isMobile) after.mob_bookings_per_day = numOrNullIn(p.bookings_per_day);
+    else after.club_bookings_per_day = numOrNullIn(p.bookings_per_day);
   }
-  if ('rider_enabled' in p) after.rider_enabled = !!p.rider_enabled;
-  if ('guestlist_enabled' in p) after.guestlist_enabled = !!p.guestlist_enabled;
-  if ('require_contract' in p) after.require_contract = !!p.require_contract;
-  if ('tax_enabled' in p) after.tax_enabled = !!p.tax_enabled;
-  if ('tax_pct' in p) after.tax_pct = p.tax_pct == null ? null : Number(p.tax_pct);
-  // Partial-fill lives under a type-specific key.
+  if ('deposit_pct' in p) {
+    if (isMobile) after.mob_deposit_pct = numOrNullIn(p.deposit_pct);
+    else after.club_deposit_pct = numOrNullIn(p.deposit_pct);
+  }
   if ('partial_fill' in p) {
     if (isMobile) after.mob_partial_fill = !!p.partial_fill;
     else after.club_partial_fill = !!p.partial_fill;
   }
+  if ('require_contract' in p) after.require_contract = !!p.require_contract;
+  if ('tax_enabled' in p) after.tax_enabled = !!p.tax_enabled;
+  if ('tax_pct' in p) after.tax_pct = numOrNullIn(p.tax_pct);
+
+  // Rates + equipment (club).
+  if ('global_rate_type' in p) {
+    after.global_rate_type = p.global_rate_type || 'flat';
+    after.allow_offers = p.global_rate_type === 'offers';
+  }
+  const rateKeys: (keyof DjBookingSettingsData)[] = [
+    'rate_with_system', 'rate_with_decks', 'rate_no_equip',
+    'rate_hourly_with_system', 'rate_hourly_with_decks', 'rate_hourly_no_equip',
+  ];
+  for (const k of rateKeys) {
+    if (k in p) after[k] = numOrNullIn(p[k]);
+  }
+  if ('rider_enabled' in p) after.rider_enabled = !!p.rider_enabled;
+  if ('guestlist_enabled' in p) after.guestlist_enabled = !!p.guestlist_enabled;
   // Equipment is three mutually-exclusive booleans.
   if ('equip' in p) {
     after.equip_full = p.equip === 'full';
