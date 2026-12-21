@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from 'react';
 import styles from './admin.module.css';
-import { updateUserAction, getUserEmailAction, grantCompAction, clearCompAction, getContractUsageAction, setContractUsageAction, getDjPayDiscountAction, setDjDiscountsAction, type ContractUsageInfo } from './actions';
+import { updateUserAction, getUserEmailAction, grantCompAction, clearCompAction, getContractUsageAction, setContractUsageAction, getDjPayDiscountAction, setDjDiscountsAction, setUserPasswordAction, getDjBillingAction, type ContractUsageInfo, type DjBillingInfo } from './actions';
 import type { AdminUserRow } from './page';
 import { COUNTRIES, US_STATES, TRAVEL_DISTANCES } from '../../(main)/update-dj-profile/constants';
 import DiscountsSection from '../../(main)/update-dj-profile/DiscountsSection';
@@ -161,7 +161,7 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
   const isDj = (user?.role || 'dj') === 'dj';
   // Which section the sidebar nav has open. The modal shows one section at a
   // time instead of one long scroll.
-  const [section, setSection] = useState<'profile' | 'contact' | 'access' | 'payments' | 'discounts'>('profile');
+  const [section, setSection] = useState<'profile' | 'contact' | 'access' | 'billing' | 'payments' | 'discounts'>('profile');
   const [discLoaded, setDiscLoaded] = useState(false);
   const [promoCodes, setPromoCodes] = useState<PromoCode[]>([]);
   const [sale, setSale] = useState<Sale>({});
@@ -216,6 +216,82 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
       setDiscMsg({ msg: '✗ ' + (r.error || 'Could not save.'), ok: false });
     }
   }
+
+  // ── Set password (admin reset) ───────────────────────────────────
+  const [newPassword, setNewPassword] = useState('');
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwMsg, setPwMsg] = useState<{ msg: string; ok: boolean } | null>(null);
+  async function savePassword() {
+    if (!user?.id) return;
+    if (newPassword.trim().length < 8) { setPwMsg({ msg: 'Password must be at least 8 characters.', ok: false }); return; }
+    setPwSaving(true);
+    setPwMsg(null);
+    const r = await setUserPasswordAction({ user_id: user.id, password: newPassword });
+    setPwSaving(false);
+    if (r.success) { setPwMsg({ msg: '✓ Password updated.', ok: true }); setNewPassword(''); }
+    else setPwMsg({ msg: '✗ ' + (r.error || 'Could not update.'), ok: false });
+  }
+
+  // ── Banner upload (admin, for any DJ) ────────────────────────────
+  const [bannerUrl, setBannerUrl] = useState<string | null>(
+    (user as unknown as { banner_url?: string | null })?.banner_url ?? null,
+  );
+  const [bannerBusy, setBannerBusy] = useState(false);
+  const [bannerMsg, setBannerMsg] = useState<{ msg: string; ok: boolean } | null>(null);
+  async function uploadBanner(file: File) {
+    if (!user?.id) return;
+    if (!file.type.startsWith('image/')) { setBannerMsg({ msg: 'File must be an image.', ok: false }); return; }
+    if (file.size > 5 * 1024 * 1024) { setBannerMsg({ msg: 'Image must be 5 MB or smaller.', ok: false }); return; }
+    setBannerBusy(true);
+    setBannerMsg(null);
+    try {
+      const fd = new FormData();
+      fd.append('user_id', user.id);
+      fd.append('file', file);
+      const res = await fetch('/api/admin/set-banner', { method: 'POST', body: fd });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error || 'Upload failed.');
+      setBannerUrl(j.banner_url || null);
+      setBannerMsg({ msg: '✓ Banner updated.', ok: true });
+    } catch (e) {
+      setBannerMsg({ msg: '✗ ' + (e instanceof Error ? e.message : 'Upload failed.'), ok: false });
+    } finally {
+      setBannerBusy(false);
+    }
+  }
+  async function removeBanner() {
+    if (!user?.id) return;
+    setBannerBusy(true);
+    setBannerMsg(null);
+    try {
+      const fd = new FormData();
+      fd.append('user_id', user.id);
+      fd.append('remove', '1');
+      const res = await fetch('/api/admin/set-banner', { method: 'POST', body: fd });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error || 'Remove failed.');
+      setBannerUrl(null);
+      setBannerMsg({ msg: '✓ Banner removed.', ok: true });
+    } catch (e) {
+      setBannerMsg({ msg: '✗ ' + (e instanceof Error ? e.message : 'Remove failed.'), ok: false });
+    } finally {
+      setBannerBusy(false);
+    }
+  }
+
+  // ── Billing (read-only Stripe + DB view) ─────────────────────────
+  const [billing, setBilling] = useState<DjBillingInfo | null>(null);
+  const [billingLoading, setBillingLoading] = useState(false);
+  const [billingLoaded, setBillingLoaded] = useState(false);
+  useEffect(() => {
+    if (!user?.id || !isDj || billingLoaded || section !== 'billing') return;
+    setBillingLoading(true);
+    getDjBillingAction({ user_id: user.id }).then((r) => {
+      if (r.success && r.info) setBilling(r.info);
+      setBillingLoaded(true);
+      setBillingLoading(false);
+    });
+  }, [user?.id, isDj, section, billingLoaded]);
 
   // Look up the email if it's missing or stale (no email passed in initialEmail)
   useEffect(() => {
@@ -356,6 +432,7 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
               { id: 'contact' as const, label: 'Location & contact', icon: 'ti-map-pin' },
               { id: 'access' as const, label: 'Subscription', icon: 'ti-crown' },
               ...(isDj ? [
+                { id: 'billing' as const, label: 'Billing', icon: 'ti-credit-card' },
                 { id: 'payments' as const, label: 'Payments', icon: 'ti-receipt' },
                 { id: 'discounts' as const, label: 'Discounts', icon: 'ti-discount' },
               ] : []),
@@ -480,6 +557,91 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
           onChange={(e) => setBio(e.target.value)}
           style={{ minHeight: '90px' }}
         />
+
+        {/* Banner — upload/replace/remove the DJ's public profile banner.
+            Saves immediately through the admin banner route (not the main Save). */}
+        <div className={styles.formDivider} />
+        <div className={styles.formSectionLabel}>Profile Banner</div>
+        <div
+          style={{
+            width: '100%', aspectRatio: '4 / 1', borderRadius: 8,
+            border: '1px solid var(--border, rgba(255,255,255,.18))',
+            background: bannerUrl ? `#0b0b12 center/cover no-repeat url(${bannerUrl})` : 'rgba(255,255,255,.03)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            color: 'var(--muted)', fontSize: '.8rem', marginBottom: '.6rem', overflow: 'hidden',
+          }}
+        >
+          {!bannerUrl && 'No banner set'}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '.6rem', flexWrap: 'wrap' }}>
+          <label
+            className={`${styles.btn} ${styles.btnAdmin}`}
+            style={{ cursor: bannerBusy ? 'wait' : 'pointer', opacity: bannerBusy ? 0.6 : 1 }}
+          >
+            {bannerBusy ? 'Uploading…' : bannerUrl ? 'Replace banner' : 'Upload banner'}
+            <input
+              type="file"
+              accept="image/*"
+              style={{ display: 'none' }}
+              disabled={bannerBusy}
+              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) uploadBanner(f); }}
+            />
+          </label>
+          {bannerUrl && (
+            <button
+              type="button"
+              onClick={removeBanner}
+              disabled={bannerBusy}
+              className={`${styles.btn} ${styles.btnOutline}`}
+            >
+              Remove
+            </button>
+          )}
+          {bannerMsg && (
+            <span className={styles.formHint} style={{ margin: 0, color: bannerMsg.ok ? 'var(--neon,#00e0a4)' : '#ff6b6b' }}>
+              {bannerMsg.msg}
+            </span>
+          )}
+        </div>
+        <p className={styles.formHint} style={{ color: 'var(--muted)' }}>
+          Recommended 1600 × 400px, max 5 MB. The DJ can fine-tune the crop in their own banner editor.
+        </p>
+
+        {/* Set password — admin reset. No email link; the new password works
+            right away. Saves on its own, not the main Save. */}
+        <div className={styles.formDivider} />
+        <div className={styles.formSectionLabel}>Set Password</div>
+        <div className={styles.formGroup}>
+          <label className={styles.formLabel}>New password</label>
+          <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            <input
+              className={styles.formInput}
+              type="text"
+              value={newPassword}
+              onChange={(e) => { setNewPassword(e.target.value); setPwMsg(null); }}
+              placeholder="At least 8 characters"
+              autoComplete="new-password"
+              style={{ maxWidth: 260 }}
+            />
+            <button
+              type="button"
+              onClick={savePassword}
+              disabled={pwSaving || newPassword.trim().length < 8}
+              className={`${styles.btn} ${styles.btnAdmin}`}
+              style={(pwSaving || newPassword.trim().length < 8) ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
+            >
+              {pwSaving ? 'Saving…' : 'Update password'}
+            </button>
+          </div>
+          {pwMsg && (
+            <p className={styles.formHint} style={{ color: pwMsg.ok ? 'var(--neon,#00e0a4)' : '#ff6b6b' }}>
+              {pwMsg.msg}
+            </p>
+          )}
+          <p className={styles.formHint} style={{ color: 'var(--muted)' }}>
+            Sets the login password directly. Share it with the user over a secure channel.
+          </p>
+        </div>
         </>
         )}
 
@@ -674,6 +836,61 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
           </>
         )}
         </>
+        )}
+
+        {/* Billing (DJs only, read-only) — the DJ's subscription + Stripe state. */}
+        {isDj && section === 'billing' && (
+          <>
+            <div className={styles.formSectionLabel}>Billing</div>
+            {billingLoading ? (
+              <p className={styles.formHint} style={{ color: 'var(--muted)' }}>Loading billing…</p>
+            ) : !billing ? (
+              <p className={styles.formHint} style={{ color: 'var(--muted)' }}>Couldn’t load billing.</p>
+            ) : (() => {
+              const b = billing;
+              const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleDateString() : '—');
+              const rows: { label: string; value: React.ReactNode }[] = [
+                { label: 'Plan', value: planLabel(b.sub_tier) },
+                { label: 'Status', value: statusLabel(b.sub_status) },
+                { label: 'Current period', value: `${fmtDate(b.sub_period_start)} – ${fmtDate(b.sub_period_end)}` },
+                { label: 'Cancels at period end', value: b.cancel_at_period_end ? 'Yes' : 'No' },
+                { label: 'Free access (comp)', value: b.comp_tier && b.comp_expires_at ? `${planLabel(b.comp_tier)} through ${fmtDate(b.comp_expires_at)}` : '—' },
+                { label: 'Currency', value: (b.rate_currency || 'USD').toUpperCase() },
+                { label: 'Card on file', value: b.card_brand && b.card_last4 ? `${b.card_brand.toUpperCase()} •••• ${b.card_last4}${b.card_exp ? ` · exp ${b.card_exp}` : ''}` : (b.stripe_customer_id ? 'None on file' : '—') },
+                { label: 'Live subscription', value: b.live_status ? `${statusLabel(b.live_status)}${b.live_period_end ? ` · renews ${fmtDate(b.live_period_end)}` : ''}${b.live_cancel_at_period_end ? ' · cancelling' : ''}` : '—' },
+                { label: 'Stripe customer', value: b.stripe_customer_id || '—' },
+                { label: 'Stripe subscription', value: b.stripe_subscription_id || '—' },
+                { label: 'Connect account', value: b.stripe_connect_id ? `${b.stripe_connect_id}${b.stripe_connect_ready ? ' · ready' : ' · not ready'}` : 'Not connected' },
+              ];
+              return (
+                <>
+                  {b.stripe_error && (
+                    <p className={styles.formHint} style={{ color: '#ffb020' }}>
+                      Live Stripe lookup failed ({b.stripe_error}). Showing stored values only.
+                    </p>
+                  )}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 0, marginTop: '.25rem' }}>
+                    {rows.map((r) => (
+                      <div
+                        key={r.label}
+                        style={{
+                          display: 'flex', justifyContent: 'space-between', gap: '1rem',
+                          padding: '.55rem 0', borderBottom: '1px solid var(--border, rgba(255,255,255,.1))',
+                          fontSize: '.84rem',
+                        }}
+                      >
+                        <span style={{ color: 'var(--muted,#8a8aa0)' }}>{r.label}</span>
+                        <span style={{ color: 'var(--white,#fff)', textAlign: 'right', wordBreak: 'break-all' }}>{r.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <p className={styles.formHint} style={{ color: 'var(--muted)', marginTop: '.6rem' }}>
+                    Read-only. To change the plan or access date, use the Subscription section.
+                  </p>
+                </>
+              );
+            })()}
+          </>
         )}
 
         {/* Payment methods accepted (DJs only, read-only). */}
