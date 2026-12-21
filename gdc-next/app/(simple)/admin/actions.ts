@@ -1021,7 +1021,10 @@ export interface DjBookingSettingsData {
   // every other field (photos, details, cocktail config, etc.). Keyed by
   // event type → array of package objects.
   mob_packages: Record<string, Array<Record<string, unknown>>>;
-  // Read-only context (add-ons + discount summary).
+  // Mobile add-ons, round-tripped whole (title/price/active editable; photo +
+  // details preserved).
+  mob_addons: Array<Record<string, unknown>>;
+  // Read-only context (discount summary).
   packages_summary: string;
   addons_count: number;
   sale_percent: number;
@@ -1087,6 +1090,7 @@ export async function getDjBookingSettingsAction(input: {
         }
         return out;
       })(),
+      mob_addons: Array.isArray(s.mob_addons) ? (s.mob_addons as Array<Record<string, unknown>>) : [],
       packages_summary: packCounts.length ? packCounts.join(', ') : 'None',
       addons_count: Array.isArray(s.mob_addons) ? s.mob_addons.length : 0,
       sale_percent: typeof sale.percent === 'number' ? sale.percent : 0,
@@ -1159,6 +1163,9 @@ export async function setDjBookingSettingsAction(input: {
   // Mobile packages — written back whole (client preserved every non-edited field).
   if ('mob_packages' in p && p.mob_packages && typeof p.mob_packages === 'object') {
     after.mob_packages = p.mob_packages;
+  }
+  if ('mob_addons' in p && Array.isArray(p.mob_addons)) {
+    after.mob_addons = p.mob_addons;
   }
   // Equipment is three mutually-exclusive booleans.
   if ('equip' in p) {
