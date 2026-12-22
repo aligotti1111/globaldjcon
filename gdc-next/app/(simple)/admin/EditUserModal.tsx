@@ -1103,8 +1103,11 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
               <p className={styles.formHint} style={{ color: 'var(--muted)' }}>Couldn’t load.</p>
             ) : bk.dj_type === 'mobile' ? (
               (() => {
-                const types = Object.keys(bk.mob_packages).filter((k) => (bk.mob_packages[k] || []).length > 0);
-                const typeLabel = (k: string) => k.charAt(0).toUpperCase() + k.slice(1);
+                // General first, then every pulled-out event type that has its
+                // own packages — so the admin sees all event types, not just General.
+                const keys = Object.keys(bk.mob_packages).filter((k) => (bk.mob_packages[k] || []).length > 0);
+                const types = keys.includes('general') ? ['general', ...keys.filter((k) => k !== 'general')] : keys;
+                const typeLabel = (k: string) => (bk.event_type_labels?.[k]) || (k.charAt(0).toUpperCase() + k.slice(1));
                 if (types.length === 0) {
                   return (
                     <p className={styles.formHint} style={{ color: 'var(--muted)', marginTop: '.25rem' }}>
