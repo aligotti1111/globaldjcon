@@ -26,6 +26,8 @@ import crypto from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type AccessFields, contractQuotaFor } from '@/lib/access';
 import { getContractUsage } from '@/lib/contractQuota';
+import { normalizeToIndependent, serializeIndependent, type MobPackagesIndependent, type Pkg } from '@/app/(main)/[slug]/packageModelIndependent';
+import { mobEventLabel, type CustomEventType } from '@/lib/constants';
 
 const ACCESS_COLS = 'sub_tier, sub_status, sub_period_start, sub_period_end, comp_tier, comp_expires_at, comp_source';
 
@@ -1018,9 +1020,15 @@ export interface DjBookingSettingsData {
   rider_enabled: boolean;
   guestlist_enabled: boolean;
   // Mobile packages, round-tripped whole so edits to title/prices preserve
-  // every other field (photos, details, cocktail config, etc.). Keyed by
-  // event type → array of package objects.
+  // every other field (photos, details, cocktail config, etc.). Flattened from
+  // the stored independent (v2) model into a display record: 'general' first,
+  // then every pulled-out event type → its own package list. Written back by
+  // reconstructing the independent shape, so booker-facing resolution is
+  // preserved exactly.
   mob_packages: Record<string, Array<Record<string, unknown>>>;
+  // Human label for each mob_packages key (e.g. 'weddings' → 'Weddings',
+  // custom keys → the DJ's own label), so the admin shows real event-type names.
+  event_type_labels: Record<string, string>;
   // Mobile add-ons, round-tripped whole (title/price/active editable; photo +
   // details preserved).
   mob_addons: Array<Record<string, unknown>>;
@@ -1044,16 +1052,34 @@ export async function getDjBookingSettingsAction(input: {
   const admin = untyped(createAdminClient());
   const { data, error } = await admin
     .from('users')
-    .select('booking_settings, dj_type')
+    .select('booking_settings, dj_type, mob_custom_event_types')
     .eq('id', input.user_id)
     .maybeSingle();
   if (error) return { success: false, error: error.message };
   const row = (data as Record<string, unknown> | null) || {};
   const s = parseBookingSettingsRaw(row.booking_settings);
 
-  const packs = (s.mob_packages && typeof s.mob_packages === 'object') ? s.mob_packages as Record<string, unknown[]> : {};
-  const packCounts = Object.entries(packs)
-    .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.length : 0}`)
+  // Packages are stored in the independent (v2) model { general, overrides }.
+  // Flatten to a display record { general, <type>: [...], ... } so the admin
+  // shows EVERY event type that has its own packages, not just General. (Reading
+  // the raw object instead would show only 'general' and treat 'overrides' as an
+  // empty array.) The write path reconstructs the independent shape.
+  const norm = normalizeToIndependent(
+    (s.mob_packages && typeof s.mob_packages === 'object') ? s.mob_packages as Record<string, unknown> : null,
+  );
+  const flatPacks: Record<string, Array<Record<string, unknown>>> = {
+    general: norm.general as Array<Record<string, unknown>>,
+  };
+  for (const [k, v] of Object.entries(norm.overrides)) {
+    flatPacks[k] = v as Array<Record<string, unknown>>;
+  }
+  const custom = Array.isArray(row.mob_custom_event_types) ? (row.mob_custom_event_types as CustomEventType[]) : [];
+  const eventTypeLabels: Record<string, string> = { general: 'General' };
+  for (const k of Object.keys(flatPacks)) {
+    if (k !== 'general') eventTypeLabels[k] = mobEventLabel(k, custom);
+  }
+  const packCounts = Object.entries(flatPacks)
+    .map(([k, v]) => `${eventTypeLabels[k] || k}: ${Array.isArray(v) ? v.length : 0}`)
     .filter((x) => !x.endsWith(': 0'));
   const sale = (s.sale && typeof s.sale === 'object') ? s.sale as { percent?: number } : {};
   const isMobile = (row.dj_type as string) === 'mobile';
@@ -1083,13 +1109,8 @@ export async function getDjBookingSettingsAction(input: {
       equip: s.equip_full ? 'full' : s.equip_decks ? 'decks' : s.equip_none ? 'none' : '',
       rider_enabled: s.rider_enabled === true,
       guestlist_enabled: s.guestlist_enabled === true,
-      mob_packages: ((): Record<string, Array<Record<string, unknown>>> => {
-        const out: Record<string, Array<Record<string, unknown>>> = {};
-        for (const [k, v] of Object.entries(packs)) {
-          out[k] = Array.isArray(v) ? (v as Array<Record<string, unknown>>) : [];
-        }
-        return out;
-      })(),
+      mob_packages: flatPacks,
+      event_type_labels: eventTypeLabels,
       mob_addons: Array.isArray(s.mob_addons) ? (s.mob_addons as Array<Record<string, unknown>>) : [],
       packages_summary: packCounts.length ? packCounts.join(', ') : 'None',
       addons_count: Array.isArray(s.mob_addons) ? s.mob_addons.length : 0,
@@ -1160,9 +1181,20 @@ export async function setDjBookingSettingsAction(input: {
   }
   if ('rider_enabled' in p) after.rider_enabled = !!p.rider_enabled;
   if ('guestlist_enabled' in p) after.guestlist_enabled = !!p.guestlist_enabled;
-  // Mobile packages — written back whole (client preserved every non-edited field).
+  // Mobile packages — the client edits a flattened display record
+  // { general, <eventType>: [...] }. Reconstruct the stored independent (v2)
+  // shape { model:'independent', general, overrides } so booker-facing
+  // resolution is preserved. 'general' is the base list; every other key is a
+  // pulled-out event type's own list.
   if ('mob_packages' in p && p.mob_packages && typeof p.mob_packages === 'object') {
-    after.mob_packages = p.mob_packages;
+    const flat = p.mob_packages as Record<string, Array<Record<string, unknown>>>;
+    const general = Array.isArray(flat.general) ? (flat.general as Pkg[]) : [];
+    const overrides: Record<string, Pkg[]> = {};
+    for (const [k, v] of Object.entries(flat)) {
+      if (k !== 'general' && Array.isArray(v)) overrides[k] = v as Pkg[];
+    }
+    const independent: MobPackagesIndependent = serializeIndependent({ model: 'independent', general, overrides });
+    after.mob_packages = independent as unknown as Record<string, unknown>;
   }
   if ('mob_addons' in p && Array.isArray(p.mob_addons)) {
     after.mob_addons = p.mob_addons;
