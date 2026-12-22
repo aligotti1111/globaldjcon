@@ -22,6 +22,7 @@ import dynamic from 'next/dynamic';
 import type { EditSection } from '@/app/(main)/upcoming-bookings/BookingEditModal';
 const BookingEditModal = dynamic(() => import('@/app/(main)/upcoming-bookings/BookingEditModal'), { ssr: false });
 import { searchAdminBookings, getAdminBookingDetail, getAdminEventTypes, updateWeddingExtras, adminCancelBooking, adminReactivateBooking, type AdminBookingRow, type AdminBookingDetail, type WeddingExtrasInput } from './admin-bookings';
+import { MOB_EVENT_LABELS } from '@/lib/constants';
 
 const NEON = '#00e0a4';
 
@@ -294,6 +295,14 @@ const PAGE_SIZE = 50;
 // Event types are stored inconsistently in the DB ("Wedding", "weddings",
 // "wedding"), so we match by a canonical key (lowercase, trailing "s" dropped).
 const canonEvent = (s: string) => s.trim().toLowerCase().replace(/s$/, '');
+
+// Show the SAME event-type label the rest of the system uses (so a stored key
+// like "mitzvah" reads "Bar/Bat Mitzvah"). Falls back to the raw value for club
+// venue types / custom keys we can't resolve here.
+const eventTypeLabel = (t?: string | null): string => {
+  if (!t) return '';
+  return MOB_EVENT_LABELS[t] || MOB_EVENT_LABELS[t.toLowerCase()] || t;
+};
 
 // The STANDARD mobile event types (mirrors MOB_EVENT_TYPE_LABELS). The admin
 // event-type filter only ever offers these — never custom/free-text values a
@@ -603,7 +612,7 @@ export default function BookingsTab() {
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 4 }}>
                   <span style={{ fontWeight: 700 }}>{fmtDate(r.eventDate)}</span>
                   {r.startTime && <span style={{ color: '#c9c9d6', fontSize: '.85rem' }}>{fmtTime(r.startTime)}{r.endTime ? ` – ${fmtTime(r.endTime)}` : ''}</span>}
-                  {r.eventType && <span style={chip}>{r.eventType}</span>}
+                  {r.eventType && <span style={chip}>{eventTypeLabel(r.eventType)}</span>}
                   {r.bookingType && <span style={chip}>{r.bookingType}</span>}
                   {r.status && <span style={chip}>{r.status}</span>}
                   {r.venueName && <span style={chip}>{r.venueName}</span>}
@@ -790,7 +799,7 @@ export default function BookingsTab() {
 
 function sectionSummary(key: EditSection, d: AdminBookingDetail): string {
   const v = d.editValues;
-  if (key === 'EVENT') return [d.eventType, d.eventDate ? fmtDate(d.eventDate) : null].filter(Boolean).join(' · ') || '—';
+  if (key === 'EVENT') return [eventTypeLabel(d.eventType), d.eventDate ? fmtDate(d.eventDate) : null].filter(Boolean).join(' · ') || '—';
   if (key === 'VENUE') return d.venueName || d.venueType || v.venue_address || '—';
   if (key === 'HOST') return [d.hostName, d.hostEmail].filter((x) => x && x !== '—').join(' · ') || '—';
   if (key === 'PACKAGE') return d.packageTitle || '—';
