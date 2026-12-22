@@ -16,6 +16,7 @@ import { buildDocumentPdf, type DocMoneyLine } from './receiptPdf';
 import { isFullName, normalizeName } from './fullName';
 import { methodDisplayLabel } from './paymentMethods';
 import { parseBookingAddons } from './addons';
+import { MOB_EVENT_LABELS } from './constants';
 
 const round2 = (n: number) => Number((Number.isFinite(n) ? n : 0).toFixed(2));
 
@@ -61,7 +62,13 @@ const EVENT_LABEL: Record<string, string> = {
 };
 function eventLabel(t?: string | null): string {
   if (!t) return 'Event';
-  return EVENT_LABEL[t] || t.split(/[_\s]+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  // Prefer the canonical system labels (MOB_EVENT_LABELS) so the receipt shows
+  // the SAME event-type name the rest of the app uses — e.g. the stored key
+  // "mitzvah" reads "Bar/Bat Mitzvah", not a title-cased "Mitzvah". Fall back to
+  // the legacy local map (older key spellings), then title-case.
+  return MOB_EVENT_LABELS[t]
+    || EVENT_LABEL[t]
+    || t.split(/[_\s]+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 }
 
 /** "18:30" → "6:30 PM". Passes through anything that already looks formatted. */
