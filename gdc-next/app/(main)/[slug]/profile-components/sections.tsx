@@ -897,10 +897,10 @@ export function StaffSection({ userId, staff, isOwnProfile, onPhotoClick }: { us
                   aria-label={`View ${s.name}'s photo`}
                   style={{ display: 'block', width: '100%', cursor: 'zoom-in', lineHeight: 0 }}
                 >
-                  <EntryImage src={s.photo} name={s.name} size={96} />
+                  <EntryImage src={s.photo} name={s.name} size={115} />
                 </span>
               ) : (
-                <EntryImage src={s.photo} name={s.name} size={96} />
+                <EntryImage src={s.photo} name={s.name} size={115} />
               )}
               <div className={styles.staffName} style={nameColor ? { color: nameColor } : undefined}>{s.name}</div>
               {s.position && <div className={styles.staffPosition} style={posColor ? { color: posColor } : undefined}>{s.position}</div>}
