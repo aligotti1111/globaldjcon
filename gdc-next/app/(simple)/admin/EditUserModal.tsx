@@ -30,9 +30,12 @@ interface Props {
   /** When true, render the editor inline (no modal backdrop) so it can be
    *  embedded in an expanded account row instead of a popup. */
   inline?: boolean;
+  /** Reports whether the editor has unsaved changes, so the parent can warn
+   *  before collapsing/switching rows. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
-export default function EditUserModal({ user, email: initialEmail, onClose, onSaved, inline = false }: Props) {
+export default function EditUserModal({ user, email: initialEmail, onClose, onSaved, inline = false, onDirtyChange }: Props) {
   // Form state — initialized from user prop, updated by inputs
   const [emailInput, setEmailInput] = useState(initialEmail);
   const [emailLoading, setEmailLoading] = useState(false);
@@ -52,7 +55,10 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
 
   // Location
   const [country, setCountry] = useState(user?.country || '');
-  const [state, setState] = useState(user?.state || '');
+  // Some rows store the state as a 2-letter abbreviation ("NY"), but the
+  // dropdown options use full names ("New York"). Normalize on load so the
+  // right option is selected instead of "NY" being appended as a duplicate.
+  const [state, setState] = useState(normalizeUsState(user?.state || ''));
   const [city, setCity] = useState(user?.city || '');
   const [zip, setZip] = useState(user?.zip || '');
   const [address, setAddress] = useState(user?.address || '');
@@ -125,7 +131,6 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
   // The admin edits the USED number; the ALLOWED number comes from the plan.
   const [usage, setUsage] = useState<ContractUsageInfo | null>(null);
   const [usageInput, setUsageInput] = useState('');
-  const [usageSaving, setUsageSaving] = useState(false);
   const [usageMsg, setUsageMsg] = useState<{ msg: string; ok: boolean } | null>(null);
   useEffect(() => {
     if (!user?.id || (user.role && user.role !== 'dj')) return;
@@ -139,23 +144,6 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
     });
     return () => { cancelled = true; };
   }, [user?.id, user?.role]);
-
-  async function saveUsage() {
-    if (!user?.id) return;
-    const n = parseInt(usageInput, 10);
-    if (!Number.isFinite(n) || n < 0) { setUsageMsg({ msg: 'Enter a whole number of 0 or more.', ok: false }); return; }
-    setUsageSaving(true);
-    setUsageMsg(null);
-    const r = await setContractUsageAction({ user_id: user.id, used: n });
-    setUsageSaving(false);
-    if (r.success && r.usage) {
-      setUsage(r.usage);
-      setUsageInput(String(r.usage.used));
-      setUsageMsg({ msg: '✓ Contracts used updated.', ok: true });
-    } else {
-      setUsageMsg({ msg: '✗ ' + (r.error || 'Could not update.'), ok: false });
-    }
-  }
 
   // ── Booking discounts + accepted payment methods (DJs only) ──────
   // The DJ's sale/promo codes/exclusions live in users.booking_settings; the
@@ -391,6 +379,41 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
     }).finally(() => setEmailLoading(false));
   }, [user, initialEmail]);
 
+  // ── Unsaved-changes tracking ─────────────────────────────────────
+  // Snapshot the editable profile fields; dirty when they differ from the
+  // baseline captured once the email has finished loading (so the async email
+  // fill doesn't register as a change). Booking settings + discounts carry
+  // their own dirty flags.
+  const dirtySnap = JSON.stringify({
+    name, venueName, slug, emailInput, emailVerified, country, state, city, zip,
+    address, travelDistance, bio, phone, website, instagram, soundcloud, tiktok,
+    facebook, twitch, claimed, profilePrivate, grantTier, grantDate,
+  });
+  const [dirtyBaseline, setDirtyBaseline] = useState<string | null>(null);
+  useEffect(() => {
+    if (dirtyBaseline === null && !emailLoading) setDirtyBaseline(dirtySnap);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emailLoading, dirtyBaseline]);
+  // Contracts-used is dirty only when the input differs from the loaded value —
+  // using the derived comparison (not the raw input in dirtySnap) avoids a false
+  // "dirty" the moment the async usage load fills the field.
+  const usageDirty = !!usage?.eligible && usageInput.trim() !== String(usage.used);
+  const anyDirty = (dirtyBaseline !== null && dirtyBaseline !== dirtySnap) || bkDirty || discDirty || usageDirty;
+  useEffect(() => { onDirtyChange?.(anyDirty); }, [anyDirty, onDirtyChange]);
+  // Warn on full page unload (refresh / navigate away / close tab).
+  useEffect(() => {
+    if (!anyDirty) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [anyDirty]);
+
+  // Close helper — confirms when there are unsaved changes.
+  function requestClose() {
+    if (anyDirty && !window.confirm('You have unsaved changes. Leave without saving?')) return;
+    onClose();
+  }
+
   if (!user) return null;
 
   // ── Save ─────────────────────────────────────────────────────────
@@ -477,6 +500,23 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
         savedRow.comp_source = null;
       }
 
+      // Contracts used this cycle (admin override) — saved as part of the same
+      // Save, so there's no separate inline button. Only writes if the number
+      // actually changed. A failure here doesn't block the profile save.
+      if (usage?.eligible && usageInput.trim() !== String(usage.used)) {
+        const n = parseInt(usageInput, 10);
+        if (Number.isFinite(n) && n >= 0) {
+          const ur = await setContractUsageAction({ user_id: user.id, used: n });
+          if (ur.success && ur.usage) {
+            setUsage(ur.usage);
+            setUsageInput(String(ur.usage.used));
+          } else {
+            setFeedback({ msg: '✗ Profile saved, but contracts-used update failed: ' + (ur.error || ''), type: 'err' });
+            return;
+          }
+        }
+      }
+
       setFeedback({ msg: '✓ Saved', type: 'ok' });
       // Brief delay so the user sees the success state before modal closes
       setTimeout(() => {
@@ -497,7 +537,7 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
         {!inline && (
           <div className={styles.modalHeader}>
             <div className={styles.modalTitle} style={{ color: 'var(--admin)' }}>Edit Account</div>
-            <button onClick={onClose} className={styles.modalCloseBtn}>×</button>
+            <button onClick={requestClose} className={styles.modalCloseBtn}>×</button>
           </div>
         )}
         <div className={styles.modalSub} style={inline ? { marginTop: 0 } : undefined}>
@@ -907,7 +947,7 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
             <p className={styles.formHint} style={{ marginTop: '-.25rem', marginBottom: '.6rem' }}>
               Currently <b>{usage.used}</b> of <b>{usage.quota}</b> signed contracts used
               {usage.cycleEnd ? ` this cycle (resets ${new Date(usage.cycleEnd).toLocaleDateString()})` : ' this cycle'}.
-              Change the number USED below — the allowance ({usage.quota}) comes from their plan. Doesn’t affect any contract.
+              Change the number USED below — the allowance ({usage.quota}) comes from their plan. Doesn’t affect any contract. Saved with <b>Save Changes</b> below.
             </p>
             <div className={styles.formGrid}>
               <div className={styles.formGroup}>
@@ -924,15 +964,6 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
                     style={{ width: 110 }}
                   />
                   <span className={styles.formHint} style={{ margin: 0 }}>of {usage.quota} allowed</span>
-                  <button
-                    type="button"
-                    onClick={saveUsage}
-                    disabled={usageSaving || usageInput === String(usage.used)}
-                    className={`${styles.btn} ${styles.btnAdmin}`}
-                    style={(usageSaving || usageInput === String(usage.used)) ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
-                  >
-                    {usageSaving ? 'Saving…' : 'Update'}
-                  </button>
                 </div>
                 {usageMsg && (
                   <p className={styles.formHint} style={{ color: usageMsg.ok ? 'var(--neon,#00e0a4)' : '#ff6b6b' }}>
@@ -1384,7 +1415,7 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
           </button>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             className={`${styles.btn} ${styles.btnOutline}`}
           >
             Cancel
@@ -1403,7 +1434,7 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
     return <div className={styles.editInline}>{body}</div>;
   }
   return (
-    <div className={styles.modalBackdrop} onClick={onClose}>
+    <div className={styles.modalBackdrop} onClick={requestClose}>
       <div className={styles.editModalBox} onClick={(e) => e.stopPropagation()}>
         {body}
       </div>
@@ -1457,6 +1488,28 @@ function PhotoEdit({ userId, url, onChange, size = 76 }: { userId: string; url: 
       )}
     </div>
   );
+}
+
+// Map a 2-letter US state/territory abbreviation to its full name (matching the
+// US_STATES dropdown options). Anything that isn't a known abbreviation is
+// returned unchanged — so full names already stored pass straight through.
+const US_STATE_ABBR: Record<string, string> = {
+  AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California',
+  CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia',
+  FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois',
+  IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana',
+  ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota',
+  MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada',
+  NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York',
+  NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon',
+  PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota',
+  TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia',
+  WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming',
+  PR: 'Puerto Rico', GU: 'Guam', VI: 'U.S. Virgin Islands',
+};
+function normalizeUsState(v: string): string {
+  const key = (v || '').trim().toUpperCase();
+  return (key.length === 2 && US_STATE_ABBR[key]) ? US_STATE_ABBR[key] : v;
 }
 
 // ── Display helpers ─────────────────────────────────────────────────
