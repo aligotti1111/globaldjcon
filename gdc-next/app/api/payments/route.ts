@@ -21,6 +21,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient, resolveUserEmail, resolveUserName } from '@/lib/supabase/admin';
 import { getActingContext, canMoney, canRequestDeposit, canInvoice } from '@/lib/acting';
+import { isAdminUser } from '@/lib/supabase/admin-auth';
 import { logActivity } from '@/lib/activityLog';
 import { getStripe } from '@/lib/stripe/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -1637,8 +1638,15 @@ export async function GET(req: Request) {
     .maybeSingle();
   const b = bData as BookingRow | null;
   if (!b) return NextResponse.json({ error: 'Booking not found.' }, { status: 404 });
-  if (b.dj_id !== acting.djId) return NextResponse.json({ error: 'Not allowed.' }, { status: 403 });
-  if (!canInvoice(acting.role)) return NextResponse.json({ error: 'Your role cannot send invoices.' }, { status: 403 });
+  // A platform admin can download ANY booking's receipt (read-only), so the
+  // admin Bookings view can offer it alongside the signed contract. Otherwise
+  // the caller must be the booking's DJ (or an invoicing teammate).
+  const isAdmin = await isAdminUser();
+  const receiptDjId = isAdmin ? (b.dj_id as string) : acting.djId;
+  if (!isAdmin) {
+    if (b.dj_id !== acting.djId) return NextResponse.json({ error: 'Not allowed.' }, { status: 403 });
+    if (!canInvoice(acting.role)) return NextResponse.json({ error: 'Your role cannot send invoices.' }, { status: 403 });
+  }
 
   const cur = b.currency || 'USD';
   const agreed = Number(b.total_with_tax ?? b.counter_rate ?? b.quoted_rate ?? b.offer_amount ?? 0);
@@ -1662,7 +1670,7 @@ export async function GET(req: Request) {
   const receiptAtt = await buildBookingDocAttachment(db, {
     docKind: 'receipt',
     bookingId,
-    djId: acting.djId,
+    djId: receiptDjId,
     currency: cur,
     paymentKind: kind as 'deposit' | 'balance' | 'other',
     receivedNow: received,
