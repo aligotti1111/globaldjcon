@@ -1406,7 +1406,12 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
           </div>{/* end editPane */}
         </div>{/* end editLayout */}
 
-        {/* Save bar */}
+        {/* Save bar — only on the sections this bar actually writes (Profile,
+            Location & contact, Subscription). Booking Settings, Packages &
+            Prices and Discounts each have their own Save button, and Payments is
+            read-only, so the page-level bar is hidden there to avoid two saves
+            on one screen. */}
+        {(section === 'profile' || section === 'contact' || section === 'access') && (
         <div className={styles.editSaveBar}>
           <button
             type="button"
@@ -1430,6 +1435,7 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
             </span>
           )}
         </div>
+        )}
       </>
   );
 
