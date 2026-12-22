@@ -10,6 +10,7 @@ import type { AdminUserRow } from './page';
 import { COUNTRIES, US_STATES, TRAVEL_DISTANCES } from '../../(main)/update-dj-profile/constants';
 import DiscountsSection from '../../(main)/update-dj-profile/DiscountsSection';
 import RichTextEditor from '../../(main)/update-dj-profile/RichTextEditor';
+import ProfileQrCode from '../../(main)/update-dj-profile/ProfileQrCode';
 import type { PromoCode, Sale, DiscountExclusion } from '../../(main)/[slug]/bookingSettings';
 import { currencySymbol } from '@/lib/constants';
 import { METHOD_TYPES, displayHandle, type PaymentMethod } from '@/lib/paymentMethods';
@@ -122,6 +123,11 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
   // free-access controls are locked for them (read-only display only).
   const isSubscribed = !!(user && (user.sub_tier ?? 0) > 0 &&
     (user.sub_status === 'active' || user.sub_status === 'grace'));
+  // Paid access = an active paid subscription OR a live comp (free access the
+  // admin granted). The Profile QR is a premium feature, so it only generates
+  // for paid accounts — mirrors the DJ-facing gate (locked={!isPaid}).
+  const isPaidForQr = isSubscribed || !!(user?.comp_expires_at &&
+    new Date(user.comp_expires_at).getTime() > Date.now());
 
   // Live slug preview
   const slugPreview = (slug || '').toLowerCase().trim().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'slug';
@@ -650,6 +656,23 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
           {/* Role and DJ Type are managed elsewhere and intentionally not
               editable here — they're preserved on save unchanged. */}
         </div>
+
+        {/* Profile QR code — a premium feature, so it only generates for paid
+            (subscribed or comped) DJ accounts. The admin can download the PNG to
+            print or send. Encodes the permanent profile ID, so it keeps working
+            even if the slug changes. */}
+        {isDj && (
+          isPaidForQr ? (
+            <ProfileQrCode slug={slug} djName={name || user.name || ''} profileId={user.id} />
+          ) : (
+            <div className={styles.formGroup} style={{ marginTop: '.5rem' }}>
+              <label className={styles.formLabel}>Profile QR Code</label>
+              <p className={styles.formHint} style={{ color: 'var(--muted)', margin: 0 }}>
+                Available for subscribed accounts only. This account isn’t on a paid plan, so there’s no QR code to download.
+              </p>
+            </div>
+          )
+        )}
 
         {/* Flags */}
         <div className={styles.formDivider} />
