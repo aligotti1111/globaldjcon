@@ -659,6 +659,34 @@ export default function BookingsTab() {
                       </div>
                     )}
 
+                    {/* Receipts — available once a payment has been received
+                        (deposit and/or balance settled). Downloads the same
+                        branded receipt PDF the DJ gets, via the admin-allowed
+                        download-receipt route. */}
+                    {(() => {
+                      const settled = (kind: 'deposit' | 'balance') =>
+                        detail.payments.some((p) => p.kind === kind && (p.status === 'paid' || p.status === 'waived'));
+                      const depReady = settled('deposit');
+                      const balReady = settled('balance');
+                      if (!depReady && !balReady) return null;
+                      const dl = (kind: 'deposit' | 'balance') => {
+                        const url = `/api/payments?action=download-receipt&bookingId=${encodeURIComponent(r.id)}&kind=${kind}`;
+                        const a = document.createElement('a');
+                        a.href = url; a.rel = 'noopener';
+                        document.body.appendChild(a); a.click(); a.remove();
+                      };
+                      return (
+                        <div style={{ marginBottom: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          {depReady && (
+                            <button type="button" style={pencilBtn} onClick={() => dl('deposit')}>⬇ Download deposit receipt</button>
+                          )}
+                          {balReady && (
+                            <button type="button" style={pencilBtn} onClick={() => dl('balance')}>⬇ Download {depReady ? 'balance ' : ''}receipt</button>
+                          )}
+                        </div>
+                      );
+                    })()}
+
                     {/* Price / tax / deposit — read-only. */}
                     <PricingReadout detail={detail} />
 
