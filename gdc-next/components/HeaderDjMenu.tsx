@@ -176,16 +176,32 @@ export default function HeaderDjMenu({ name, slug, avatarUrl, bookingEnabled, is
   // waits on the server render. Prefetching on hover/focus of the trigger (and
   // again on open) means the Dashboard etc. are already compiled + data-warm by
   // the time the item is clicked — the main cause of the "slow at times" lag.
-  const prefetchedRef = useRef(false);
+  //
+  // IMPORTANT: Next's prefetch cache expires (~30s), so a one-time warm left the
+  // links cold on a later open — which read as "every other click is slow / goes
+  // nowhere". So we warm EVERY destination and re-warm on each hover/open, not
+  // just once.
   function warmRoutes() {
-    if (prefetchedRef.current) return;
-    prefetchedRef.current = true;
     try {
       router.prefetch('/upcoming-bookings');
       router.prefetch('/past-bookings');
-      if (bookingEnabled || isTeammate) router.prefetch('/booking-settings');
+      router.prefetch('/account-settings');
+      if (slug) router.prefetch(`/${slug}`);
+      if (isAdmin) router.prefetch('/admin');
+      if (bookingEnabled || isTeammate) {
+        router.prefetch('/booking-settings');
+        router.prefetch('/upcoming-bookings?add=1');
+      }
+      if (!isTeammate && bookingEnabled) router.prefetch('/finance');
+      if (!isTeammate) router.prefetch('/subscribe');
     } catch { /* prefetch is best-effort */ }
   }
+  // Re-warm whenever the menu opens (covers keyboard-opened menus and refreshes
+  // an expired prefetch cache).
+  useEffect(() => {
+    if (open) warmRoutes();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   // Open the Stripe billing portal (manage plan, update card, download
   // invoices). If the DJ has no paid subscription yet (comped or free — no
