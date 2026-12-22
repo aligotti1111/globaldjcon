@@ -1523,7 +1523,7 @@ export default function ProfileView({ data, effectiveSlug, isLoggedIn, isOwnProf
                         title={a.name}
                         style={{ flex: '0 0 auto', display: 'flex', flexDirection: 'column', gap: 4, cursor: 'pointer' }}
                       >
-                        <span style={{ position: 'relative', display: 'block', width: 150, height: 150, borderRadius: 4, overflow: 'hidden', border: `1px solid ${activeAlbum?.id === a.id ? 'var(--neon)' : 'var(--border,rgba(255,255,255,.15))'}` }}>
+                        <span style={{ position: 'relative', display: 'block', width: 180, height: 180, borderRadius: 4, overflow: 'hidden', border: `1px solid ${activeAlbum?.id === a.id ? 'var(--neon)' : 'var(--border,rgba(255,255,255,.15))'}` }}>
                           {a.cover && (
                             /* eslint-disable-next-line @next/next/no-img-element */
                             <img src={optimizedImageUrl(a.cover, 360)} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -1553,7 +1553,7 @@ export default function ProfileView({ data, effectiveSlug, isLoggedIn, isOwnProf
                         title="New album"
                         style={{ flex: '0 0 auto', display: 'flex', flexDirection: 'column', gap: 4, background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, textAlign: 'left' }}
                       >
-                        <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, width: 150, height: 150, borderRadius: 4, border: '1px dashed var(--neon)', background: 'rgba(0,245,196,.05)', color: 'var(--neon)' }}>
+                        <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, width: 180, height: 180, borderRadius: 4, border: '1px dashed var(--neon)', background: 'rgba(0,245,196,.05)', color: 'var(--neon)' }}>
                           <span style={{ fontSize: '1.6rem', lineHeight: 1 }}>+</span>
                           <span style={{ fontSize: '.6rem', letterSpacing: '.06em', textTransform: 'uppercase' }}>New album</span>
                         </span>
