@@ -398,7 +398,11 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
   // using the derived comparison (not the raw input in dirtySnap) avoids a false
   // "dirty" the moment the async usage load fills the field.
   const usageDirty = !!usage?.eligible && usageInput.trim() !== String(usage.used);
-  const anyDirty = (dirtyBaseline !== null && dirtyBaseline !== dirtySnap) || bkDirty || discDirty || usageDirty;
+  // What the main "Save Changes" button actually writes: the profile/comp
+  // fields plus contracts-used. (Booking settings + discounts have their own
+  // Save buttons, so they don't enable this one.)
+  const saveDirty = (dirtyBaseline !== null && dirtyBaseline !== dirtySnap) || usageDirty;
+  const anyDirty = saveDirty || bkDirty || discDirty;
   useEffect(() => { onDirtyChange?.(anyDirty); }, [anyDirty, onDirtyChange]);
   // Warn on full page unload (refresh / navigate away / close tab).
   useEffect(() => {
@@ -1407,11 +1411,11 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
           <button
             type="button"
             onClick={handleSave}
-            disabled={saving}
+            disabled={saving || !saveDirty}
             className={`${styles.btn} ${styles.btnAdmin}`}
-            style={{ flex: 1, justifyContent: 'center' }}
+            style={{ flex: 1, justifyContent: 'center', ...((saving || !saveDirty) ? { opacity: 0.5, cursor: 'not-allowed' } : {}) }}
           >
-            {saving ? 'Saving…' : 'Save Changes'}
+            {saving ? 'Saving…' : saveDirty ? 'Save Changes' : 'No changes'}
           </button>
           <button
             type="button"
