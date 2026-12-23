@@ -228,13 +228,26 @@ export default function AdminClient({
           <ClaimsTab claims={claims} onUpdated={refreshClaims} />
         )}
         {activeTab === 'promos' && (
-          <>
-            <CompCodesTab initialCodes={initialCompCodes} />
-            <div style={{ height: 2, background: 'rgba(255,255,255,.22)', borderRadius: 2, margin: '2.5rem 0' }} />
-            <DiscountCodesTab initialCodes={initialDiscountCodes} />
-            <div style={{ height: 2, background: 'rgba(255,255,255,.22)', borderRadius: 2, margin: '2.5rem 0' }} />
-            <SiteSalesTab initialSales={initialSiteSales} />
-          </>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+            <PromoCard
+              title="Comp Codes"
+              subtitle="Grant free access — a plan for N months. No card, no billing."
+            >
+              <CompCodesTab initialCodes={initialCompCodes} />
+            </PromoCard>
+            <PromoCard
+              title="Discount Codes"
+              subtitle="A percentage off a paid subscription at checkout (a real Stripe coupon)."
+            >
+              <DiscountCodesTab initialCodes={initialDiscountCodes} />
+            </PromoCard>
+            <PromoCard
+              title="Site-wide Sales"
+              subtitle="A sale applied to every plan for a set window — no code needed."
+            >
+              <SiteSalesTab initialSales={initialSiteSales} />
+            </PromoCard>
+          </div>
         )}
         {activeTab === 'bookings' && <BookingsTab />}
         {activeTab === 'backup' && <BackupTab />}
@@ -284,6 +297,40 @@ export default function AdminClient({
         <CredsModal data={credsData} onClose={() => setCredsData(null)} />
       )}
     </div>
+  );
+}
+
+// A titled, bordered panel that wraps one promotions tool (Comp Codes /
+// Discount Codes / Site Sales) so the three read as clearly separate cards
+// instead of one long run of similar-looking purple sections.
+function PromoCard({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+  return (
+    <section
+      style={{
+        border: '1px solid rgba(255,255,255,.12)',
+        borderRadius: 14,
+        background: 'rgba(255,255,255,.02)',
+        overflow: 'hidden',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 2,
+          padding: '.9rem 1.15rem',
+          background: 'rgba(124,92,255,.12)',
+          borderBottom: '1px solid rgba(255,255,255,.12)',
+          borderLeft: '3px solid var(--admin, #7c5cff)',
+        }}
+      >
+        <span style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.35rem', letterSpacing: '.04em', color: 'var(--admin, #b9a6ff)', lineHeight: 1 }}>
+          {title}
+        </span>
+        <span style={{ fontSize: '.78rem', color: 'var(--muted, #9a9ab0)', lineHeight: 1.4 }}>{subtitle}</span>
+      </div>
+      <div style={{ padding: '1.15rem 1.15rem 1.35rem' }}>{children}</div>
+    </section>
   );
 }
 
