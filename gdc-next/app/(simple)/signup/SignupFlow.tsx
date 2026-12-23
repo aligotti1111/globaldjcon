@@ -811,11 +811,6 @@ function DjForm({ onBack, onSwitchType, onSuccess, initialDjType, initialPlan = 
       // they land on the success screen (the server grants the comp).
       const freeCovers = !!saleFree && plan > 0 && saleFree.tier >= plan;
       const codeVal = promoCode.trim().toUpperCase();
-      // goingToPaidCheckout: a paid plan (not free-covered) or a discount code →
-      // they head to /subscribe to pay. In that case DON'T grant the free-month
-      // comp (no stacking; a Pro-tier free sale must not free-month a Premium
-      // Pro purchase).
-      const goingToPaidCheckout = !freeCovers && (plan > 0 || !!codeVal);
 
       if (signUpData?.user?.id) {
         // Fire-and-forget the verification email (sendBeacon → immediate). It
@@ -829,6 +824,33 @@ function DjForm({ onBack, onSwitchType, onSuccess, initialDjType, initialPlan = 
         triggerSignupVerification(signUpData.user.id, emailLower, 'dj', slug, !freeCovers);
       }
 
+      // A typed COMP code grants free access with NO card — redeem it right here
+      // and send them straight to their profile, instead of bouncing to
+      // /subscribe and making them paste the same code in again. A DISCOUNT code
+      // still needs a paid checkout, so it falls through to /subscribe below.
+      // (The redeem endpoint also returns type:'discount' for discount codes
+      // without consuming anything, so this call is safe for both.)
+      if (codeVal) {
+        try {
+          const res = await fetch('/api/comp-codes/redeem', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ code: codeVal }),
+          });
+          const j = await res.json().catch(() => ({} as { type?: string }));
+          if (res.ok && j?.type === 'comp') {
+            onSuccess({ email: emailLower, role: 'dj', slug, userId: signUpData?.user?.id ?? null });
+            return;
+          }
+        } catch {
+          /* fall through to /subscribe — they can paste the code there */
+        }
+      }
+
+      // A paid plan (not free-covered) or a discount code → head to /subscribe
+      // to pay. DON'T grant the free-month comp (no stacking; a Pro-tier free
+      // sale must not free-month a Premium Pro purchase).
+      const goingToPaidCheckout = !freeCovers && (plan > 0 || !!codeVal);
       if (goingToPaidCheckout) {
         const q = new URLSearchParams();
         if (plan > 0) { q.set('plan', String(plan)); q.set('interval', billing); }
