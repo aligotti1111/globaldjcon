@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState } from 'react';
 import styles from './bookingBot.module.css';
 import { saveBookingPrefill } from '@/lib/bookingPrefill';
+import HelperMascot from '@/components/HelperMascot';
 
 type Msg = { role: 'user' | 'assistant'; content: string };
 
@@ -244,9 +245,7 @@ export default function BookingBot({ slug, djName }: { slug: string; djName: str
     <>
       {!open && (
         <button className={styles.launcher} onClick={() => setOpen(true)} aria-label="Assistant">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-          </svg>
+          <HelperMascot variant="booking" size={40} title="Booking helper" />
           <span>Assistant</span>
         </button>
       )}
@@ -255,7 +254,7 @@ export default function BookingBot({ slug, djName }: { slug: string; djName: str
         <div className={styles.panel} role="dialog" aria-label="Booking assistant">
           <div className={styles.head}>
             <div className={styles.title}>
-              <span className={styles.dot} />
+              <HelperMascot variant="booking" size={30} title="Booking helper" style={{ marginRight: 2 }} />
               Booking {name}
             </div>
             <button className={styles.close} onClick={() => setOpen(false)} aria-label="Close">&times;</button>
