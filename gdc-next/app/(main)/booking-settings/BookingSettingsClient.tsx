@@ -47,7 +47,13 @@ export default function BookingSettingsClient({ initialProfile, hasBookingAccess
   const router = useRouter();
   const searchParams = useSearchParams();
   const djType = initialProfile.dj_type;
-  const isMobile = djType === 'mobile';
+  // A DJ gets the mobile tab set (incl. "Packages & Prices") whenever they are
+  // NOT explicitly a club DJ. This mirrors the content-pane split below
+  // (`djType === 'club' ? ClubBookingTab : BookingTab`), which already renders
+  // the mobile BookingTab for any non-club account. Keeping them aligned means
+  // a mobile DJ (or one whose dj_type is somehow unset) can never end up with
+  // the Packages pane rendered but no tab in the bar to reach it.
+  const isMobile = djType !== 'club';
   // Fields owned by the MANUAL-save tabs (Settings — and for club, DJ Rider /
   // Guest List too). These are EXCLUDED from the auto-save writes and persisted
   // only by their own Save button, so saving Packages / Discounts / Rates never
