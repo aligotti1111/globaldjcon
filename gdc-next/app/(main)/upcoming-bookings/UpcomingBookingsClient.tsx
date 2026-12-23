@@ -33,6 +33,7 @@ import MonthlyStory from './MonthlyStory';
 const AddManualBookingModal = dynamic(() => import('./AddManualBookingModal'), { ssr: false });
 import CalendarSyncButton from './CalendarSyncButton';
 import BookingRow from './BookingRow';
+import SampleBooking from '@/components/SampleBooking';
 import { useConfirm } from '@/components/ConfirmModal';
 
 import { canAcceptBookings, canSendContracts, canRequestDeposit, type ActingRole } from '@/lib/acting';
@@ -848,6 +849,13 @@ export default function UpcomingBookingsClient({
           )}
         </div>
       </div>
+
+      {/* Sample booking — a dismissable demo card for new DJs so they can see
+          what a booking looks like and tour its parts. Owner view only (a
+          teammate's dashboard isn't their onboarding), Upcoming page only. */}
+      {!archive && actingRole === 'owner' && (
+        <SampleBooking djType={djType} userId={userId} />
+      )}
 
       {/* Summary stat boxes — desktop only (hidden on mobile via CSS). */}
       {!archive && (
