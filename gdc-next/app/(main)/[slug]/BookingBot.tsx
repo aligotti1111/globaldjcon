@@ -91,6 +91,9 @@ function saveSentMsgs(slug: string, set: Set<number>): void {
 
 export default function BookingBot({ slug, djName }: { slug: string; djName: string | null }) {
   const [open, setOpen] = useState(false);
+  // After the first open, the X folds the chat into a small reopenable bar
+  // instead of reverting to the mascot character.
+  const [folded, setFolded] = useState(false);
   const launcherSize = useMascotLauncherSize(112, 76);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -244,7 +247,7 @@ export default function BookingBot({ slug, djName }: { slug: string; djName: str
 
   return (
     <>
-      {!open && (
+      {!open && !folded && (
         <button
           className={`${styles.launcher} gdcMascotLauncher`}
           onClick={() => setOpen(true)}
@@ -256,6 +259,18 @@ export default function BookingBot({ slug, djName }: { slug: string; djName: str
         </button>
       )}
 
+      {!open && folded && (
+        <button
+          onClick={() => setOpen(true)}
+          aria-label="Open booking chat"
+          style={{ position: 'fixed', right: 20, bottom: 20, zIndex: 1200, display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px 8px 10px', borderRadius: 100, border: '1px solid rgba(139,108,255,.5)', background: '#0c0c11', color: '#e4dcff', cursor: 'pointer', boxShadow: '0 8px 24px rgba(0,0,0,.45)', fontFamily: 'inherit' }}
+        >
+          <HelperMascot variant="booking" size={26} title="Booking helper" />
+          <span style={{ fontWeight: 700, fontSize: 13 }}>Booking</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8b6cff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" style={{ marginLeft: 1 }}><polyline points="18 15 12 9 6 15" /></svg>
+        </button>
+      )}
+
       {open && (
         <div className={styles.panel} role="dialog" aria-label="Booking assistant">
           <div className={styles.head}>
@@ -263,7 +278,7 @@ export default function BookingBot({ slug, djName }: { slug: string; djName: str
               <HelperMascot variant="booking" size={30} title="Booking helper" style={{ marginRight: 2 }} />
               Booking {name}
             </div>
-            <button className={styles.close} onClick={() => setOpen(false)} aria-label="Close">&times;</button>
+            <button className={styles.close} onClick={() => { setOpen(false); setFolded(true); }} aria-label="Close">&times;</button>
           </div>
 
           <div className={styles.body} ref={scrollRef}>
