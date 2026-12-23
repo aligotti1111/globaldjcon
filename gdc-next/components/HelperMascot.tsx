@@ -13,9 +13,24 @@
 // follows the viewBox aspect. All motion is CSS, so it stops for anyone who
 // asks for reduced motion.
 
-import type { CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 
 export type MascotVariant = 'assistant' | 'booking' | 'planner';
+
+// Floating-launcher size that shrinks on narrow (mobile) viewports. Returns the
+// desktop size until mounted, so SSR/first paint stays stable. Defaults: 92 on
+// desktop, 60 on phones (<=640px).
+export function useMascotLauncherSize(desktop = 92, mobile = 60): number {
+  const [size, setSize] = useState(desktop);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 640px)');
+    const apply = () => setSize(mq.matches ? mobile : desktop);
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, [desktop, mobile]);
+  return size;
+}
 
 const C: Record<MascotVariant, { line: string; body: string; screen: string; arm: string }> = {
   assistant: { line: '#3b82f6', body: '#0f1b30', screen: '#091320', arm: '#12243f' },
