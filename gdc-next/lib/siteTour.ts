@@ -30,37 +30,30 @@ export function bookingTourSteps(djType: 'club' | 'mobile'): TourStep[] {
   const isClub = djType === 'club';
   return [
     {
-      target: 'sample-booking',
-      title: 'This is a sample booking',
-      body: 'A real booking lands here on your Dashboard the moment a host requests you. This one is just an example — dismiss it any time with the Dismiss button.',
+      target: 'sample-card',
+      title: 'This is a booking card',
+      body: 'A real booking looks exactly like this. One lands on your Dashboard the moment a host requests you — this one is just an example you can dismiss any time.',
     },
     {
-      target: 'sample-event',
-      title: 'The event at a glance',
+      target: 'sample-card',
+      title: 'Date, time and event',
       body: isClub
-        ? 'Who booked you, the venue, your set time and length, and the key details — everything you need for the night, up top.'
-        : 'The couple or client, the venue, the date and run-of-show times, the package and any add-ons — all the event details in one place.',
+        ? 'The venue, your set time and set type sit across the top row, so you can scan the night at a glance.'
+        : 'The client, the venue, the date and run-of-show times sit across the top row, so you can scan the event at a glance.',
     },
     {
-      target: 'sample-pipeline',
-      title: 'Track where each booking stands',
+      target: 'sample-card',
+      title: 'The pipeline icons',
       body: isClub
-        ? 'Every booking moves through these stages — request, accepted, rider sent, confirmed, paid. A filled pill means that step is done; the glowing one is what’s next.'
-        : 'Every booking moves through these stages — request, accepted, contract, deposit, planner, final balance. A filled pill means that step is done; the glowing one is what’s next.',
+        ? 'The icons track each stage — contract, deposit, guest list and invoice. Each one lights up as that step is done, so you always know what’s left.'
+        : 'The icons track each stage — contract, deposit, planner and invoice. Each one lights up as that step is done, so you always know what’s left.',
     },
     {
-      target: 'sample-money',
-      title: 'Money, always visible',
+      target: 'sample-card',
+      title: 'Open it to take action',
       body: isClub
-        ? 'Your fee, the deposit taken, and the balance due on the night — so you always know what you’re owed.'
-        : 'The total, the deposit paid, and the balance still due with its due date — so you always know what you’re owed.',
-    },
-    {
-      target: 'sample-actions',
-      title: 'Act on the booking',
-      body: isClub
-        ? 'Send your rider, request a deposit, or message the venue — the actions for a booking live right on its card.'
-        : 'Send the planner, request the balance, or message the client — the actions for a booking live right on its card.',
+        ? 'Click a booking to expand it — send your contract or rider, request the deposit, mark the balance paid, and message the venue, all from the card.'
+        : 'Click a booking to expand it — send the contract, request the deposit or balance, send the planner, and message the client, all from the card.',
     },
   ];
 }
