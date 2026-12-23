@@ -277,7 +277,7 @@ export async function POST(req: Request) {
   const admin = createAdminClient();
   const { data: djRow, error: djErr } = await admin
     .from('users')
-    .select('id, name, slug, booking_settings, mob_custom_event_types, mob_specialty_types, timezone, blocked_users, no_request_users')
+    .select('id, name, slug, booking_settings, mob_custom_event_types, mob_specialty_types, timezone, blocked_users, no_request_users, email_verified')
     .eq('id', djId)
     .maybeSingle<{
       id: string;
@@ -288,9 +288,17 @@ export async function POST(req: Request) {
       timezone: string | null;
       blocked_users: string[] | null;
       no_request_users: string[] | null;
+      email_verified: boolean | null;
     }>();
   if (djErr) return bad('DJ lookup failed: ' + djErr.message, 500);
   if (!djRow) return bad('DJ not found.', 404);
+
+  // The DJ's booking engine is not live until their own email is confirmed.
+  // The public profile hides the calendar in this state, but guard the API too
+  // so a direct POST (embed link, saved form) can't slip a booking through.
+  if (djRow.email_verified !== true) {
+    return bad('This DJ isn’t accepting bookings yet.', 403);
+  }
 
   // The DJ can turn off incoming requests from a specific host. Two levels:
   //   • blocked_users     — full block (also cuts messaging).
