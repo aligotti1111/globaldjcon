@@ -42,7 +42,7 @@ export default function PlannerAssistant({
   accent?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const launcherSize = useMascotLauncherSize();
+  const launcherSize = useMascotLauncherSize(112, 76);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -85,12 +85,13 @@ export default function PlannerAssistant({
         aria-label="Open the planner assistant"
         style={{
           position: 'fixed', right: 18, bottom: 18, zIndex: 4000,
-          display: 'flex', alignItems: 'center',
+          display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1,
           padding: 0, border: 'none', cursor: 'pointer',
           background: 'transparent', boxShadow: 'none', fontFamily: 'inherit',
         }}
       >
         <HelperMascot variant="planner" size={launcherSize} title="Planner helper" />
+        <span style={{ color: '#00e0a4', fontWeight: 700, fontSize: 13, letterSpacing: .2, textShadow: '0 0 8px rgba(0,224,164,.5)' }}>Planner</span>
       </button>
     );
   }
