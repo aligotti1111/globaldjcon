@@ -45,12 +45,15 @@ const CSS = `
 @keyframes gdcMBlink{0%,91%,100%{transform:scaleY(1)}95%{transform:scaleY(.08)}}
 @keyframes gdcMPen{0%,100%{transform:rotate(0)}50%{transform:rotate(-7deg)}}
 @keyframes gdcMPulse{0%,100%{opacity:.5}50%{opacity:1}}
+@keyframes gdcMBop{0%,100%{transform:translateY(0)}35%{transform:translateY(-13px)}70%{transform:translateY(-4px)}}
+.gdcMascotLauncher{transition:transform .15s ease}
+.gdcMascotLauncher:hover{animation:gdcMBop .55s ease-in-out infinite}
 .gdcM-float{animation:gdcMFloat 3s ease-in-out infinite;transform-origin:center}
 .gdcM-eye{animation:gdcMBlink 4.2s infinite;transform-box:fill-box;transform-origin:center}
 .gdcM-eye2{animation:gdcMBlink 4.2s infinite .25s;transform-box:fill-box;transform-origin:center}
 .gdcM-pen{animation:gdcMPen 1.9s ease-in-out infinite;transform-box:fill-box;transform-origin:bottom center}
 .gdcM-dot{animation:gdcMPulse 1.4s ease-in-out infinite}
-@media (prefers-reduced-motion:reduce){.gdcM-float,.gdcM-eye,.gdcM-eye2,.gdcM-pen,.gdcM-dot{animation:none}}
+@media (prefers-reduced-motion:reduce){.gdcM-float,.gdcM-eye,.gdcM-eye2,.gdcM-pen,.gdcM-dot,.gdcMascotLauncher:hover{animation:none}}
 `;
 
 export default function HelperMascot({
