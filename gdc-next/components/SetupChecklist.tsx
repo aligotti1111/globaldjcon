@@ -29,12 +29,15 @@ import { usableMethods, type PaymentMethod } from '@/lib/paymentMethods';
 type StepId = 'settings' | 'packages' | 'contracts' | 'payments' | 'planners' | 'rates' | 'rider' | 'guests';
 interface StepDef { id: StepId; label: string; kind: 'data' | 'viewed' }
 
+// Planner & Playlist is intentionally NOT a setup step: it works out of the box
+// from the stock templates (a DJ can send one as-is without configuring
+// anything), so it has no "done" state to track. It still lives as a tab in
+// Booking Settings — it's just not part of the activation checklist.
 const MOBILE_STEPS: StepDef[] = [
   { id: 'settings', label: 'Settings', kind: 'viewed' },
   { id: 'packages', label: 'Packages', kind: 'data' },
   { id: 'contracts', label: 'Contracts', kind: 'data' },
   { id: 'payments', label: 'Payments', kind: 'data' },
-  { id: 'planners', label: 'Planner & Playlist', kind: 'data' },
 ];
 const CLUB_STEPS: StepDef[] = [
   { id: 'settings', label: 'Settings', kind: 'viewed' },
@@ -106,11 +109,6 @@ export default function SetupChecklist() {
   // real "data" step now — it completes only when a contract exists, not just
   // from opening the Contracts tab.
   const [hasContract, setHasContract] = useState(false);
-  // Whether the DJ has saved their OWN planner (their rows in `planners`; the
-  // stock templates have dj_id = null). Planner & Playlist is a real data step —
-  // it completes only when the DJ has actually set one up, not from opening the
-  // tab.
-  const [hasPlanner, setHasPlanner] = useState(false);
 
   const load = useCallback(async () => {
     if (!userId) return;
@@ -127,11 +125,6 @@ export default function SetupChecklist() {
         .select('id', { count: 'exact', head: true })
         .eq('dj_id', userId);
       setHasContract((contractCount ?? 0) > 0);
-      const { count: plannerCount } = await supabase
-        .from('planners')
-        .select('id', { count: 'exact', head: true })
-        .eq('dj_id', userId);
-      setHasPlanner((plannerCount ?? 0) > 0);
     } catch { setRow(null); }
   }, [userId]);
 
@@ -186,14 +179,14 @@ export default function SetupChecklist() {
     );
     const hasEquip = !!bs.equip_full || !!bs.equip_decks || !!bs.equip_none;
     const hasPayment = usableMethods(row.payment_methods || []).length > 0 || row.stripe_connect_ready === true;
-    const dataDone: Record<string, boolean> = { packages: hasPackage, rates: hasEquip, payments: hasPayment, contracts: hasContract, planners: hasPlanner };
+    const dataDone: Record<string, boolean> = { packages: hasPackage, rates: hasEquip, payments: hasPayment, contracts: hasContract };
 
     const steps = (djType === 'club' ? CLUB_STEPS : MOBILE_STEPS).map((s) => ({
       ...s,
       done: s.kind === 'data' ? !!dataDone[s.id] : viewed.has(s.id),
     }));
     return { steps, doneCount: steps.filter((s) => s.done).length };
-  }, [row, viewed, hasContract, hasPlanner]);
+  }, [row, viewed, hasContract]);
 
   const allComplete = !!model && model.doneCount >= model.steps.length;
   // Persist the "finished setup" flag the first time everything is complete, so
