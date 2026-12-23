@@ -568,6 +568,34 @@ export default function AccountSettingsClient({
       <div className={styles.pageHeader}>
         <h1>Account Settings</h1>
         <p>Manage your account, profile, and security.</p>
+        {/* Site-tour entry point — always available here (the header pill only
+            shows for the first 30 days). Fires the same event the Header
+            launcher does; SiteTour (mounted in Header) picks the right variant
+            for this account and starts the spotlight walkthrough. */}
+        <button
+          type="button"
+          onClick={() => {
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('gdc:start-tour'));
+            }
+          }}
+          style={{
+            marginTop: 10,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 7,
+            padding: '8px 14px',
+            borderRadius: 999,
+            border: '1px solid rgba(45,212,191,0.5)',
+            background: 'rgba(45,212,191,0.12)',
+            color: '#0d9488',
+            fontWeight: 600,
+            fontSize: 13,
+            cursor: 'pointer',
+          }}
+        >
+          <span aria-hidden>🧭</span> Take the site tour
+        </button>
       </div>
 
       {/* Venue card — only for venue role */}
