@@ -236,10 +236,10 @@ export default function DjAssistant() {
     <>
       {!open && (
         <button
-          className={styles.launcher}
+          className={`${styles.launcher} gdcMascotLauncher`}
           onClick={() => setOpen(true)}
           aria-label="Open assistant"
-          style={{ background: 'transparent', border: 'none', boxShadow: 'none', padding: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}
+          style={{ background: 'transparent', border: 'none', boxShadow: 'none', padding: 0, bottom: 44, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}
         >
           <HelperMascot variant="assistant" size={launcherSize} title="Assistant" />
           <span style={{ color: '#3b82f6', fontWeight: 700, fontSize: 13, letterSpacing: .2, textShadow: '0 0 8px rgba(59,130,246,.55)', fontFamily: 'inherit' }}>Assistant</span>
