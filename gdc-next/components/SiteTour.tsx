@@ -20,9 +20,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom';
 import { useAuth } from './AuthProvider';
 import { canBook, type AccessFields } from '@/lib/access';
-import { tourSteps, type TourStep, type TourVariant } from '@/lib/siteTour';
+import { tourSteps, bookingTourSteps, type TourStep, type TourVariant } from '@/lib/siteTour';
 
 const START_EVENT = 'gdc:start-tour';
+const START_BOOKING_EVENT = 'gdc:start-booking-tour';
 const NEON = 'var(--neon,#00e0a4)';
 
 // Who is this and which nav do they see? Null = nobody we tour (logged out /
@@ -58,20 +59,35 @@ export function SiteTour() {
     setRect(null);
   }, []);
 
-  const start = useCallback(() => {
-    const present = allSteps.filter((s) => document.querySelector(`[data-tour="${s.target}"]`));
+  // Run an arbitrary step list, keeping only the steps whose target is on the
+  // page right now. Shared by the nav tour and the sample-booking tour.
+  const runSteps = useCallback((list: TourStep[]) => {
+    const present = list.filter((s) => document.querySelector(`[data-tour="${s.target}"]`));
     if (present.length === 0) return; // nothing to point at on this page
     setSteps(present);
     setIdx(0);
     setActive(true);
-  }, [allSteps]);
+  }, []);
 
-  // Launch from the pill / Account Settings.
+  const start = useCallback(() => runSteps(allSteps), [runSteps, allSteps]);
+
+  // Launch from the pill / Account Settings (nav tour).
   useEffect(() => {
     const onStart = () => start();
     window.addEventListener(START_EVENT, onStart);
     return () => window.removeEventListener(START_EVENT, onStart);
   }, [start]);
+
+  // Launch from the Dashboard sample-booking card (booking tour). Carries the
+  // DJ type so the copy matches club vs. wedding.
+  useEffect(() => {
+    const onStart = (e: Event) => {
+      const dj = (e as CustomEvent).detail?.djType === 'club' ? 'club' : 'mobile';
+      runSteps(bookingTourSteps(dj));
+    };
+    window.addEventListener(START_BOOKING_EVENT, onStart);
+    return () => window.removeEventListener(START_BOOKING_EVENT, onStart);
+  }, [runSteps]);
 
   // Measure the current target (and keep it synced on scroll/resize).
   const measure = useCallback(() => {
