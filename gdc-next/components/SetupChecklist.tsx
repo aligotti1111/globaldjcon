@@ -239,14 +239,16 @@ export default function SetupChecklist() {
     const leftPct = 50 / total;
     const fillWidthPct = Math.max(0, ((targetIdx + 0.5) / total) * 100 - leftPct);
     const R = isMobile ? 24 : 26; // circle diameter — track aligns to its center
+    const RAIL_W = isMobile ? 300 : 440; // fixed block width so the stepper stays a tidy, centered unit (not full-row)
     const shortLabel = (s: { id: string; label: string }) =>
       s.id === 'planners' ? 'Planner' : s.id === 'rates' ? 'Equipment' : s.label;
     content = (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: isMobile ? 340 : 480, margin: '0 auto' }}>
-        {/* Header: title + progress read-out + dismiss. */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-          <span style={{ fontFamily: 'var(--body)', fontSize: '.72rem', fontWeight: 700, color: 'var(--white,#fff)' }}>
-            Activate your booking engine
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: RAIL_W, maxWidth: '100%', margin: '0 auto' }}>
+        {/* Header: title + progress read-out + dismiss. Wraps on very narrow
+            screens so nothing clips. */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+          <span style={{ fontFamily: 'var(--body)', fontSize: isMobile ? '.64rem' : '.72rem', fontWeight: 700, color: 'var(--white,#fff)', flex: '1 1 auto', minWidth: 0 }}>
+            {isMobile ? 'Activate booking engine' : 'Activate your booking engine'}
           </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
             <span style={{ fontFamily: 'var(--body)', fontSize: '.64rem', fontWeight: 700, color: NEON }}>
