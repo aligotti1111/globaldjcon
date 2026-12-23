@@ -21,6 +21,7 @@ import NotificationBell from './NotificationBell';
 import BookingRequestsMenu from './BookingRequestsMenu';
 import PaymentCodeSearch from './PaymentCodeSearch';
 import AuthModal from './AuthModal';
+import { SiteTour, SiteTourLauncher } from './SiteTour';
 import { createClient } from '@/lib/supabase/client';
 import { canBook, type AccessFields } from '@/lib/access';
 
@@ -156,58 +157,83 @@ export default function Header() {
                       three actions plus Upcoming Bookings + Add Booking
                       Manually. Sits to the left of the booking icon. */}
                   {(isDj || isTeammate) && (
-                    <HeaderDjMenu
-                      name={user.name}
-                      slug={isTeammate ? (user.ownerSlug ?? null) : user.slug}
-                      avatarUrl={user.avatar_url}
-                      bookingEnabled={bookingEnabled}
-                      isTeammate={isTeammate}
-                      canAddBookings={canBookings}
-                      canMakeDiscounts={canMakeDiscounts}
-                      isAdmin={isAdmin}
-                    />
+                    <>
+                      <span data-tour="account-menu" style={{ display: 'inline-flex' }}>
+                        <HeaderDjMenu
+                          name={user.name}
+                          slug={isTeammate ? (user.ownerSlug ?? null) : user.slug}
+                          avatarUrl={user.avatar_url}
+                          bookingEnabled={bookingEnabled}
+                          isTeammate={isTeammate}
+                          canAddBookings={canBookings}
+                          canMakeDiscounts={canMakeDiscounts}
+                          isAdmin={isAdmin}
+                        />
+                      </span>
+                      {/* "Take a tour" pill — first 30 days, dismissible. */}
+                      <SiteTourLauncher />
+                    </>
                   )}
 
                   {/* Host accounts get a matching avatar dropdown with their two
                       destinations (Upcoming Events, Account Settings) + Sign Out,
                       instead of a lone Log Out button. */}
                   {isHost && (
-                    <HeaderHostMenu name={user.name} avatarUrl={user.avatar_url} isAdmin={isAdmin} />
+                    <>
+                      <span data-tour="host-menu" style={{ display: 'inline-flex' }}>
+                        <HeaderHostMenu name={user.name} avatarUrl={user.avatar_url} isAdmin={isAdmin} />
+                      </span>
+                      <SiteTourLauncher />
+                    </>
                   )}
 
                   {/* Shared by all logged-in non-admin users: Bookings + Inbox icons */}
                   {/* Payment-code search — find a booking by the reference
                       code on its payment link. DJ-side only. */}
-                  {(isDj || isTeammate) && <PaymentCodeSearch />}
+                  {(isDj || isTeammate) && (
+                    <span data-tour="code-search" style={{ display: 'inline-flex' }}>
+                      <PaymentCodeSearch />
+                    </span>
+                  )}
 
                   {/* Booking-requests dropdown: DJ-side accounts AND hosts.
                       Hosts see their own outgoing requests — mostly the
                       Awaiting tab (waiting on a DJ to respond). */}
-                  {(canBookings || isHost) && <BookingRequestsMenu count={bookingCount} />}
+                  {(canBookings || isHost) && (
+                    <span data-tour="booking-requests" style={{ display: 'inline-flex' }}>
+                      <BookingRequestsMenu count={bookingCount} />
+                    </span>
+                  )}
 
                   {/* New-activity bell (desktop only) — sits between the
                       Booking Requests and Inbox icons. Shown for DJ-side
                       accounts, since it's about the host actions on their
                       own bookings. */}
-                  {(isDj || isTeammate) && <NotificationBell />}
+                  {(isDj || isTeammate) && (
+                    <span data-tour="bell" style={{ display: 'inline-flex' }}>
+                      <NotificationBell />
+                    </span>
+                  )}
                   {/* Hosts get the same bell, fed by their OWN activity feed:
                       the DJ's actions on their bookings (accepted/counter/denied,
                       contract to sign, deposit & balance requests, planner/rider/
                       guest-list sent, reminders, cancellations). */}
                   {isHost && (
-                    <NotificationBell
-                      endpoint="/api/host/new-activity"
-                      moreHref="/upcoming-events?filter=activity"
-                      seenKey="gdc_host_newactivity_seen"
-                      openHrefBase="/upcoming-events"
-                    />
+                    <span data-tour="bell" style={{ display: 'inline-flex' }}>
+                      <NotificationBell
+                        endpoint="/api/host/new-activity"
+                        moreHref="/upcoming-events?filter=activity"
+                        seenKey="gdc_host_newactivity_seen"
+                        openHrefBase="/upcoming-events"
+                      />
+                    </span>
                   )}
 
                   {/* DJ-side accounts get the bell on the toolbar; their Inbox
                       moves into the burger menu on mobile, so hide this toolbar
                       Inbox below the mobile breakpoint for them (hosts keep it). */}
                   {showInbox && (
-                  <Link href="/inbox" className={`inbox-nav-btn${(isDj || isTeammate) ? ' inbox-hide-mobile' : ''}`} title="Inbox" style={{ textDecoration: 'none' }}>
+                  <Link href="/inbox" data-tour="inbox" className={`inbox-nav-btn${(isDj || isTeammate) ? ' inbox-hide-mobile' : ''}`} title="Inbox" style={{ textDecoration: 'none' }}>
                     <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
                       <polyline points="22,6 12,13 2,6" />
@@ -277,6 +303,9 @@ export default function Header() {
       {authModal && (
         <AuthModal initialMode={authModal} onClose={() => setAuthModal(null)} />
       )}
+
+      {/* Guided spotlight tour engine — renders only while running. */}
+      <SiteTour />
     </header>
   );
 }
