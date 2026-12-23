@@ -140,8 +140,14 @@ export default function ProfileView({ data, effectiveSlug, isLoggedIn, isOwnProf
         )
     )
   );
-  const clubBookingLive = hasBookingAccess && clubEquipPicked;
-  const mobileBookingLive = hasBookingAccess && mobileSetupComplete;
+  // The DJ's own email must be confirmed before their booking engine can go
+  // live — an unverified account can't take real bookings. This gates the
+  // public calendar / Book button exactly like missing setup does, and the
+  // owner-only setup prompt below explains it.
+  const djEmailConfirmed = !!(data as { email_verified?: boolean }).email_verified;
+  const setupComplete = isClubDJ ? clubEquipPicked : mobileSetupComplete;
+  const clubBookingLive = hasBookingAccess && clubEquipPicked && djEmailConfirmed;
+  const mobileBookingLive = hasBookingAccess && mobileSetupComplete && djEmailConfirmed;
   const bookingEnabled = isClubDJ ? clubBookingLive : mobileBookingLive;
   const { user: currentUser } = useAuth();
   // A staff login (active team member) may NOT book a DJ — booking is for
@@ -1359,20 +1365,38 @@ export default function ProfileView({ data, effectiveSlug, isLoggedIn, isOwnProf
           {showBookingSetupPrompt && (
             <div id="booking-pane-anchor" className={paneClass('booking')} data-booking-anchor>
               <div style={{ maxWidth: 560, margin: '0 auto', textAlign: 'center', padding: '40px 22px', border: '1px solid var(--line,rgba(255,255,255,.12))', borderRadius: 14, background: 'rgba(255,255,255,.02)' }}>
+                {/* Email not confirmed → the booking engine stays offline no
+                    matter how complete the rest of setup is. Call it out first. */}
+                {!djEmailConfirmed && (
+                  <div style={{ margin: '0 0 18px', padding: '12px 14px', borderRadius: 10, border: '1px solid rgba(255,176,32,.45)', background: 'rgba(255,176,32,.08)', color: '#ffb020', fontSize: '.88rem', lineHeight: 1.55, textAlign: 'left' }}>
+                    <strong>Confirm your email to go live.</strong> Your booking engine won&apos;t accept bookings until you verify your email address — check your inbox (and spam) for the confirmation link we sent.
+                  </div>
+                )}
                 <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--white,#f0f0f8)', marginBottom: 10 }}>
                   Your booking calendar isn&apos;t live yet
                 </div>
                 <p style={{ color: 'var(--muted,#9a9aa4)', fontSize: '.95rem', lineHeight: 1.55, margin: '0 0 22px' }}>
-                  Add {bookingSetupWhat} in Booking Settings to activate your
-                  booking engine. Once that&apos;s set, your calendar shows here
-                  and hosts can request a booking.
+                  {!setupComplete ? (
+                    <>
+                      Add {bookingSetupWhat} in Booking Settings to activate your
+                      booking engine.{!djEmailConfirmed ? ' You\u2019ll also need to confirm your email.' : ''} Once that&apos;s set, your
+                      calendar shows here and hosts can request a booking.
+                    </>
+                  ) : (
+                    <>
+                      Your setup is complete — once your email is confirmed, your
+                      calendar goes live here and hosts can request a booking.
+                    </>
+                  )}
                 </p>
-                <Link
-                  href={bookingSetupHref}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'var(--neon,#00e0a4)', color: '#06231b', fontWeight: 800, fontSize: '.9rem', letterSpacing: '.02em', padding: '12px 22px', borderRadius: 999, textDecoration: 'none' }}
-                >
-                  Finish booking setup →
-                </Link>
+                {!setupComplete && (
+                  <Link
+                    href={bookingSetupHref}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'var(--neon,#00e0a4)', color: '#06231b', fontWeight: 800, fontSize: '.9rem', letterSpacing: '.02em', padding: '12px 22px', borderRadius: 999, textDecoration: 'none' }}
+                  >
+                    Finish booking setup →
+                  </Link>
+                )}
               </div>
             </div>
           )}
