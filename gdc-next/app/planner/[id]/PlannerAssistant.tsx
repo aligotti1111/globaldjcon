@@ -12,6 +12,7 @@
 // Any stray [[SONG]]/[[SIMILAR]] marker the model emits is flattened to text.
 
 import { useState, useRef, useEffect } from 'react';
+import HelperMascot from '@/components/HelperMascot';
 
 type Msg = { role: 'user' | 'assistant'; content: string };
 
@@ -89,7 +90,8 @@ export default function PlannerAssistant({
           boxShadow: '0 8px 24px rgba(0,0,0,.35)', fontFamily: 'inherit',
         }}
       >
-        💬 Planner Assistant
+        <HelperMascot variant="planner" size={38} title="Planner helper" />
+        Planner Assistant
       </button>
     );
   }
@@ -106,8 +108,8 @@ export default function PlannerAssistant({
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', background: '#0e0e14', borderBottom: '1px solid rgba(255,255,255,.07)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 14 }}>
-          <span style={{ width: 8, height: 8, borderRadius: '50%', background: accent, display: 'inline-block' }} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 14 }}>
+          <HelperMascot variant="planner" size={28} title="Planner helper" />
           Planner Assistant
         </div>
         <button type="button" onClick={() => setOpen(false)} aria-label="Close" style={{ background: 'none', border: 'none', color: '#9aa0b4', fontSize: 18, cursor: 'pointer', lineHeight: 1 }}>✕</button>
