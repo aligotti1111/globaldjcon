@@ -91,7 +91,7 @@ function saveSentMsgs(slug: string, set: Set<number>): void {
 
 export default function BookingBot({ slug, djName }: { slug: string; djName: string | null }) {
   const [open, setOpen] = useState(false);
-  const launcherSize = useMascotLauncherSize();
+  const launcherSize = useMascotLauncherSize(112, 76);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -249,9 +249,10 @@ export default function BookingBot({ slug, djName }: { slug: string; djName: str
           className={styles.launcher}
           onClick={() => setOpen(true)}
           aria-label="Assistant"
-          style={{ background: 'transparent', border: 'none', boxShadow: 'none', padding: 0 }}
+          style={{ background: 'transparent', border: 'none', boxShadow: 'none', padding: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}
         >
           <HelperMascot variant="booking" size={launcherSize} title="Booking helper" />
+          <span style={{ color: '#8b6cff', fontWeight: 700, fontSize: 13, letterSpacing: .2, textShadow: '0 0 8px rgba(139,108,255,.55)', fontFamily: 'inherit' }}>Booking</span>
         </button>
       )}
 
