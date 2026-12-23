@@ -287,7 +287,7 @@ export function SignupFlow({
           onSuccess={(info) => { setSuccess(info); setScreen('success'); }}
         />
       )}
-      {screen === 'success' && success && <SuccessScreen info={success} />}
+      {screen === 'success' && success && <SuccessScreen info={success} onDone={onDone} />}
     </>
   );
 }
@@ -1551,7 +1551,7 @@ function VenueForm({ onBack, onSwitchType, onSuccess }: {
 // SUCCESS SCREEN — "Check Your Email"
 // ──────────────────────────────────────────────────────────────────────────
 
-function SuccessScreen({ info }: { info: SuccessInfo }) {
+function SuccessScreen({ info, onDone }: { info: SuccessInfo; onDone?: () => void }) {
   const [resendStatus, setResendStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [resendMsg, setResendMsg] = useState('');
 
@@ -1627,7 +1627,7 @@ function SuccessScreen({ info }: { info: SuccessInfo }) {
           <p className={styles.djBuildDesc}>
             Add your mixes, photos, equipment, rates, and availability now — you can still edit anytime.
           </p>
-          <Link href="/update-dj-profile" className={styles.djBuildBtn}>
+          <Link href="/update-dj-profile" className={styles.djBuildBtn} onClick={() => onDone?.()}>
             Edit My Profile →
           </Link>
         </div>
