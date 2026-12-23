@@ -12,7 +12,7 @@
 // Any stray [[SONG]]/[[SIMILAR]] marker the model emits is flattened to text.
 
 import { useState, useRef, useEffect } from 'react';
-import HelperMascot from '@/components/HelperMascot';
+import HelperMascot, { useMascotLauncherSize } from '@/components/HelperMascot';
 
 type Msg = { role: 'user' | 'assistant'; content: string };
 
@@ -42,6 +42,7 @@ export default function PlannerAssistant({
   accent?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const launcherSize = useMascotLauncherSize();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -84,14 +85,12 @@ export default function PlannerAssistant({
         aria-label="Open the planner assistant"
         style={{
           position: 'fixed', right: 18, bottom: 18, zIndex: 4000,
-          display: 'flex', alignItems: 'center', gap: 8,
-          padding: '12px 18px', borderRadius: 999, border: 'none', cursor: 'pointer',
-          background: accent, color: '#fff', fontWeight: 700, fontSize: 14,
-          boxShadow: '0 8px 24px rgba(0,0,0,.35)', fontFamily: 'inherit',
+          display: 'flex', alignItems: 'center',
+          padding: 0, border: 'none', cursor: 'pointer',
+          background: 'transparent', boxShadow: 'none', fontFamily: 'inherit',
         }}
       >
-        <HelperMascot variant="planner" size={38} title="Planner helper" />
-        Planner Assistant
+        <HelperMascot variant="planner" size={launcherSize} title="Planner helper" />
       </button>
     );
   }
