@@ -230,55 +230,69 @@ export default function SetupChecklist() {
   // Renders INLINE in the homepage search row (the #gdc-setup-slot).
   let content: JSX.Element;
   {
+    const total = model.steps.length;
     const currentIdx = model.steps.findIndex((s) => !s.done);
-    const CIRCLE = 22; // px — connectors align to its vertical center
+    // Fill the rail up to the CURRENT (first not-done) node — or all the way
+    // when everything's done. Nodes sit in equal columns, so node i centers at
+    // (i + .5)/total of the width; the fill runs from the first node's center.
+    const targetIdx = currentIdx < 0 ? total - 1 : currentIdx;
+    const leftPct = 50 / total;
+    const fillWidthPct = Math.max(0, ((targetIdx + 0.5) / total) * 100 - leftPct);
+    const R = isMobile ? 24 : 26; // circle diameter — track aligns to its center
+    const shortLabel = (s: { id: string; label: string }) =>
+      s.id === 'planners' ? 'Planner' : s.id === 'rates' ? 'Equipment' : s.label;
     content = (
-      // margin:0 auto centers the whole thing; label sits BELOW the steps.
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, minWidth: 'min-content', margin: '0 auto' }}>
-        <div style={{ display: 'flex', alignItems: 'flex-end', minWidth: 'min-content', gap: isMobile ? 2 : 6 }}>
-        {model.steps.map((s, i) => {
-          const isCurrent = i === currentIdx;
-          const circleStyle: CSSProperties = s.done
-            ? { background: NEON, border: `1.5px solid ${NEON}`, color: '#04121a' }
-            : isCurrent
-              ? { background: 'transparent', border: `1.5px solid ${NEON}`, color: NEON }
-              : { background: 'transparent', border: '1.5px solid rgba(255,255,255,.3)', color: 'var(--muted,#8a8aa0)' };
-          const labelColor = s.done ? NEON : isCurrent ? 'var(--white,#fff)' : 'var(--muted,#8a8aa0)';
-          return (
-            <Fragment key={s.id}>
-              {i > 0 && (
-                /* Arrow connector (line + head) on both; mobile is tighter. */
-                <span aria-hidden style={{ display: 'inline-flex', alignItems: 'center', flex: '0 0 auto', marginBottom: CIRCLE / 2, color: model.steps[i - 1].done ? NEON : 'rgba(255,255,255,.3)' }}>
-                  <svg width={isMobile ? 16 : 22} height={isMobile ? 13 : 14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={isMobile ? 2.4 : 2.2} strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h15M13 6l6 6-6 6" /></svg>
-                </span>
-              )}
-              <Link
-                href={`/booking-settings?section=${s.id}`}
-                title={`Go to ${s.label}`}
-                style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', flex: '0 0 auto', textDecoration: 'none', gap: 8, whiteSpace: 'nowrap', cursor: 'pointer', padding: '2px 4px', borderRadius: 8 }}
-              >
-                {/* label OVER the bubble */}
-                <span style={{ fontFamily: 'var(--body)', fontSize: '.56rem', lineHeight: 1, color: labelColor, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.04em', textDecoration: 'underline', textUnderlineOffset: '3px' }}>{s.label}</span>
-                <span aria-hidden style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: CIRCLE, height: CIRCLE, borderRadius: '50%', flexShrink: 0, fontFamily: 'var(--body)', fontSize: '.64rem', fontWeight: 800, ...circleStyle }}>
-                  {s.done ? '✓' : i + 1}
-                </span>
-              </Link>
-            </Fragment>
-          );
-        })}
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, whiteSpace: 'nowrap' }}>
-          <span style={{ fontFamily: 'var(--body)', fontSize: '.66rem', fontWeight: 700, color: 'var(--white,#fff)' }}>
-            Complete steps to activate booking engine
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: isMobile ? 340 : 480, margin: '0 auto' }}>
+        {/* Header: title + progress read-out + dismiss. */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <span style={{ fontFamily: 'var(--body)', fontSize: '.72rem', fontWeight: 700, color: 'var(--white,#fff)' }}>
+            Activate your booking engine
           </span>
-          <button
-            type="button"
-            onClick={dismiss}
-            title="Dismiss this checklist"
-            style={{ background: 'none', border: 'none', padding: 2, cursor: 'pointer', fontFamily: 'var(--body)', fontSize: '.6rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--muted,#8a8aa0)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
-          >
-            Done
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+            <span style={{ fontFamily: 'var(--body)', fontSize: '.64rem', fontWeight: 700, color: NEON }}>
+              {model.doneCount} of {total} done
+            </span>
+            <button
+              type="button"
+              onClick={dismiss}
+              title="Dismiss this checklist"
+              style={{ background: 'none', border: 'none', padding: 2, cursor: 'pointer', fontFamily: 'var(--body)', fontSize: '.56rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--muted,#8a8aa0)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
+            >
+              Done
+            </button>
+          </div>
+        </div>
+        {/* Progress rail: a single track that fills toward the current step, with
+            a node per step sitting on it. */}
+        <div style={{ position: 'relative', width: '100%' }}>
+          <div aria-hidden style={{ position: 'absolute', left: `${leftPct}%`, right: `${leftPct}%`, top: R / 2 - 1, height: 2, background: 'rgba(255,255,255,.12)', borderRadius: 2 }} />
+          <div aria-hidden style={{ position: 'absolute', left: `${leftPct}%`, top: R / 2 - 1, height: 2, width: `${fillWidthPct}%`, background: NEON, borderRadius: 2 }} />
+          <div style={{ position: 'relative', display: 'flex' }}>
+            {model.steps.map((s, i) => {
+              const isCurrent = i === currentIdx;
+              const circleStyle: CSSProperties = s.done
+                ? { background: NEON, border: `2px solid ${NEON}`, color: '#04121a' }
+                : isCurrent
+                  ? { background: 'var(--black,#0b0b0e)', border: `2px solid ${NEON}`, color: NEON }
+                  : { background: 'rgba(255,255,255,.05)', border: '1px solid rgba(255,255,255,.16)', color: 'var(--muted,#8a8aa0)' };
+              const labelColor = s.done ? '#cfe0d8' : isCurrent ? NEON : 'var(--muted,#8a8aa0)';
+              return (
+                <Link
+                  key={s.id}
+                  href={`/booking-settings?section=${s.id}`}
+                  title={`Go to ${s.label}`}
+                  style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7, textDecoration: 'none', cursor: 'pointer' }}
+                >
+                  <span aria-hidden style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: R, height: R, borderRadius: '50%', flexShrink: 0, fontFamily: 'var(--body)', fontSize: '.64rem', fontWeight: 800, ...circleStyle }}>
+                    {s.done ? '✓' : i + 1}
+                  </span>
+                  <span style={{ fontFamily: 'var(--body)', fontSize: isMobile ? '.52rem' : '.58rem', lineHeight: 1.15, color: labelColor, fontWeight: isCurrent ? 700 : 600, textAlign: 'center', letterSpacing: '.02em' }}>
+                    {shortLabel(s)}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
         </div>
       </div>
     );
