@@ -32,14 +32,14 @@ interface StepDef { id: StepId; label: string; kind: 'data' | 'viewed' }
 const MOBILE_STEPS: StepDef[] = [
   { id: 'settings', label: 'Settings', kind: 'viewed' },
   { id: 'packages', label: 'Packages', kind: 'data' },
-  { id: 'contracts', label: 'Contracts', kind: 'viewed' },
+  { id: 'contracts', label: 'Contracts', kind: 'data' },
   { id: 'payments', label: 'Payments', kind: 'data' },
   { id: 'planners', label: 'Planner & Playlist', kind: 'viewed' },
 ];
 const CLUB_STEPS: StepDef[] = [
   { id: 'settings', label: 'Settings', kind: 'viewed' },
   { id: 'rates', label: 'Equipment & Rates', kind: 'data' },
-  { id: 'contracts', label: 'Contracts', kind: 'viewed' },
+  { id: 'contracts', label: 'Contracts', kind: 'data' },
   { id: 'rider', label: 'DJ Rider', kind: 'viewed' },
   { id: 'guests', label: 'Guest List', kind: 'viewed' },
   { id: 'payments', label: 'Payments', kind: 'data' },
@@ -102,6 +102,11 @@ export default function SetupChecklist() {
   const isDjOwner = !!user && user.role === 'dj' && actingRole === 'owner';
   const userId = user?.id ?? null;
 
+  // Whether the DJ actually has at least one contract. The Contracts step is a
+  // real "data" step now — it completes only when a contract exists, not just
+  // from opening the Contracts tab.
+  const [hasContract, setHasContract] = useState(false);
+
   const load = useCallback(async () => {
     if (!userId) return;
     try {
@@ -112,6 +117,11 @@ export default function SetupChecklist() {
         .eq('id', userId)
         .maybeSingle();
       setRow((data as unknown as Row) ?? null);
+      const { count } = await supabase
+        .from('contracts')
+        .select('id', { count: 'exact', head: true })
+        .eq('dj_id', userId);
+      setHasContract((count ?? 0) > 0);
     } catch { setRow(null); }
   }, [userId]);
 
@@ -166,14 +176,14 @@ export default function SetupChecklist() {
     );
     const hasEquip = !!bs.equip_full || !!bs.equip_decks || !!bs.equip_none;
     const hasPayment = usableMethods(row.payment_methods || []).length > 0 || row.stripe_connect_ready === true;
-    const dataDone: Record<string, boolean> = { packages: hasPackage, rates: hasEquip, payments: hasPayment };
+    const dataDone: Record<string, boolean> = { packages: hasPackage, rates: hasEquip, payments: hasPayment, contracts: hasContract };
 
     const steps = (djType === 'club' ? CLUB_STEPS : MOBILE_STEPS).map((s) => ({
       ...s,
       done: s.kind === 'data' ? !!dataDone[s.id] : viewed.has(s.id),
     }));
     return { steps, doneCount: steps.filter((s) => s.done).length };
-  }, [row, viewed]);
+  }, [row, viewed, hasContract]);
 
   const allComplete = !!model && model.doneCount >= model.steps.length;
   // Persist the "finished setup" flag the first time everything is complete, so
