@@ -14,6 +14,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import styles from './DjAssistant.module.css';
+import HelperMascot from './HelperMascot';
 import { ContactTrigger } from '@/components/ContactModal';
 
 type Msg = { role: 'user' | 'assistant'; content: string; ts: number; isError?: boolean };
@@ -234,9 +235,7 @@ export default function DjAssistant() {
     <>
       {!open && (
         <button className={styles.launcher} onClick={() => setOpen(true)} aria-label="Open assistant">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-          </svg>
+          <HelperMascot variant="assistant" size={40} title="Assistant" />
           <span>Assistant</span>
         </button>
       )}
@@ -250,7 +249,7 @@ export default function DjAssistant() {
         >
           <div className={styles.head}>
             <div className={styles.title}>
-              <span className={styles.dot} />
+              <HelperMascot variant="assistant" size={30} title="Assistant" style={{ marginRight: 2 }} />
               Assistant
             </div>
             <div className={styles.headBtns}>
