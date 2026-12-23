@@ -41,9 +41,10 @@ interface InitialProfile {
 interface Props {
   initialProfile: InitialProfile;
   hasBookingAccess: boolean;
+  emailConfirmed: boolean;
 }
 
-export default function BookingSettingsClient({ initialProfile, hasBookingAccess }: Props) {
+export default function BookingSettingsClient({ initialProfile, hasBookingAccess, emailConfirmed }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const djType = initialProfile.dj_type;
@@ -415,6 +416,26 @@ export default function BookingSettingsClient({ initialProfile, hasBookingAccess
         <h1>Booking Settings</h1>
         <p>Manage how clients book you — packages, contracts, payments and more.</p>
       </div>
+
+      {!emailConfirmed && (
+        <div
+          style={{
+            margin: '0 0 1.25rem',
+            padding: '1rem 1.25rem',
+            borderRadius: 12,
+            border: '1px solid rgba(255,176,32,.4)',
+            background: 'rgba(255,176,32,.08)',
+            color: '#ffb020',
+            fontSize: '.9rem',
+            lineHeight: 1.5,
+          }}
+        >
+          <strong>Your booking engine won&apos;t go live until you confirm your email.</strong>{' '}
+          You can set everything up here, but hosts can&apos;t request a booking until you verify
+          your email address — check your inbox (and spam) for the confirmation link, or use the
+          Resend link in the banner at the top of the page.
+        </div>
+      )}
 
       {!hasBookingAccess && (
         <div
