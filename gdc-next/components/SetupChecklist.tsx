@@ -242,13 +242,14 @@ export default function SetupChecklist() {
     const leftPct = 50 / total;
     const fillWidthPct = Math.max(0, ((targetIdx + 0.5) / total) * 100 - leftPct);
     const R = isMobile ? 24 : 26; // circle diameter — track aligns to its center
-    // Pin ONE width so the stepper is the exact same size on every page (the
-    // homepage search-row slot and the fallback strip both give it different
-    // room otherwise). Desktop is a fixed 440; mobile fills the width (capped).
+    // Always FIT the container (never a fixed width) — the homepage slot has
+    // overflow-x:auto, so a stepper wider than the slot overflows and gets
+    // scroll-clipped on the left. width:100% + a 440 cap keeps it from ever
+    // overflowing while staying a tidy size on roomy rows.
     const shortLabel = (s: { id: string; label: string }) =>
       s.id === 'planners' ? 'Planner' : s.id === 'rates' ? 'Equipment' : s.label;
     content = (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: isMobile ? '100%' : 440, maxWidth: '100%', margin: '0 auto', padding: '0 16px', boxSizing: 'border-box' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 440, margin: '0 auto', padding: '0 16px', boxSizing: 'border-box' }}>
         {/* Header: title + progress read-out + dismiss. Wraps on very narrow
             screens so nothing clips. */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
