@@ -658,6 +658,10 @@ const LANDING_CSS = String.raw`
 .gdc-landing .searchbar .wrap{display:flex;align-items:center;gap:4px;padding-top:16px;padding-bottom:16px;max-width:none;margin:0;padding-left:4rem;padding-right:4rem;position:relative}
 /* Owner setup stepper. Default: in the flow, right of the search box. */
 .gdc-landing #gdc-setup-slot{justify-content:flex-end}
+/* While the setup stepper is showing, give the search row extra height so its
+   three rows (title, track, labels) have vertical breathing room and never
+   touch the top/bottom edge. Scoped to the stepper-active state only. */
+.gdc-landing .searchbar .wrap.gdc-checklist-active{padding-top:28px;padding-bottom:28px}
 /* WIDE screens only: there's room for the search box AND a page-centered
    checklist, so absolutely center it across the whole row. */
 @media(min-width:1261px){
