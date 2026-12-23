@@ -21,6 +21,50 @@ export type TourStep = {
 
 export type TourVariant = 'dj-free' | 'dj-subscribed' | 'host';
 
+// ── Dashboard "sample booking" walkthrough ───────────────────────────────────
+// A separate tour, launched from the SampleBooking demo card on the Dashboard.
+// Targets the data-tour anchors inside that card (sample-booking / sample-event
+// / sample-pipeline / sample-money / sample-actions). Copy is tailored to the
+// DJ type so a club DJ and a wedding DJ each see their own world described.
+export function bookingTourSteps(djType: 'club' | 'mobile'): TourStep[] {
+  const isClub = djType === 'club';
+  return [
+    {
+      target: 'sample-booking',
+      title: 'This is a sample booking',
+      body: 'A real booking lands here on your Dashboard the moment a host requests you. This one is just an example — dismiss it any time with the Dismiss button.',
+    },
+    {
+      target: 'sample-event',
+      title: 'The event at a glance',
+      body: isClub
+        ? 'Who booked you, the venue, your set time and length, and the key details — everything you need for the night, up top.'
+        : 'The couple or client, the venue, the date and run-of-show times, the package and any add-ons — all the event details in one place.',
+    },
+    {
+      target: 'sample-pipeline',
+      title: 'Track where each booking stands',
+      body: isClub
+        ? 'Every booking moves through these stages — request, accepted, rider sent, confirmed, paid. A filled pill means that step is done; the glowing one is what’s next.'
+        : 'Every booking moves through these stages — request, accepted, contract, deposit, planner, final balance. A filled pill means that step is done; the glowing one is what’s next.',
+    },
+    {
+      target: 'sample-money',
+      title: 'Money, always visible',
+      body: isClub
+        ? 'Your fee, the deposit taken, and the balance due on the night — so you always know what you’re owed.'
+        : 'The total, the deposit paid, and the balance still due with its due date — so you always know what you’re owed.',
+    },
+    {
+      target: 'sample-actions',
+      title: 'Act on the booking',
+      body: isClub
+        ? 'Send your rider, request a deposit, or message the venue — the actions for a booking live right on its card.'
+        : 'Send the planner, request the balance, or message the client — the actions for a booking live right on its card.',
+    },
+  ];
+}
+
 export function tourSteps(variant: TourVariant): TourStep[] {
   if (variant === 'host') {
     return [
@@ -88,11 +132,6 @@ export function tourSteps(variant: TourVariant): TourStep[] {
       target: 'bell',
       title: 'Activity alerts',
       body: 'A heads-up whenever a host acts on one of your bookings — signs a contract, pays a deposit, fills in a planner, and more.',
-    },
-    {
-      target: 'code-search',
-      title: 'Find a booking fast',
-      body: 'Paste the reference code from a payment link to jump straight to that booking.',
     },
     {
       target: 'inbox',
