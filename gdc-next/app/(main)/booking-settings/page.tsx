@@ -32,6 +32,7 @@ interface ProfileRow {
   sub_period_end: string | null;
   comp_tier: number | null;
   comp_expires_at: string | null;
+  email_verified: boolean | null;
 }
 
 export default async function BookingSettingsPage() {
@@ -49,7 +50,7 @@ export default async function BookingSettingsPage() {
   // A member acts on the OWNER's account, so the row we configure is the
   // owner's (acting.djId) — read with the service-role client since a teammate
   // can't select the owner's users row directly. Owners read their own row.
-  const SELECT = 'id, role, dj_type, slug, booking_settings, event_types, mob_custom_event_types, mob_specialty_types, sub_tier, sub_status, sub_period_end, comp_tier, comp_expires_at';
+  const SELECT = 'id, role, dj_type, slug, booking_settings, event_types, mob_custom_event_types, mob_specialty_types, sub_tier, sub_status, sub_period_end, comp_tier, comp_expires_at, email_verified';
   const { data: row } = acting.isMember
     ? await createAdminClient().from('users').select(SELECT).eq('id', acting.djId).single<ProfileRow>()
     : await supabase.from('users').select(SELECT).eq('id', acting.djId).single<ProfileRow>();
@@ -74,6 +75,7 @@ export default async function BookingSettingsPage() {
   return (
     <BookingSettingsClient
       hasBookingAccess={hasBookingAccess}
+      emailConfirmed={row.email_verified === true}
       initialProfile={{
         id: row.id,
         dj_type: row.dj_type,
