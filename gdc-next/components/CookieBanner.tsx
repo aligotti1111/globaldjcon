@@ -45,43 +45,47 @@ export default function CookieBanner() {
       aria-live="polite"
       style={{
         position: 'fixed',
-        left: 16,
-        right: 16,
-        bottom: 16,
+        left: 0,
+        right: 0,
+        bottom: 0,
         zIndex: 99999,
-        maxWidth: 560,
-        margin: '0 auto',
+        width: '100%',
         background: '#101017',
-        border: `1px solid ${NEON}`,
-        borderRadius: 14,
-        boxShadow: '0 16px 48px rgba(0,0,0,.5)',
-        padding: '16px 18px',
+        borderTop: `1px solid ${NEON}`,
+        boxShadow: '0 -8px 40px rgba(0,0,0,.5)',
+        padding: '16px clamp(16px, 5vw, 48px)',
         color: '#f0f0f5',
         fontFamily: 'var(--font-inter), Inter, sans-serif',
       }}
     >
-      <div style={{ fontSize: '.95rem', fontWeight: 700, marginBottom: 6 }}>Cookies on Global DJ Connect</div>
-      <div style={{ fontSize: '.82rem', lineHeight: 1.55, color: 'rgba(235,235,245,.78)' }}>
-        We use cookies that are necessary to keep you signed in and to run the site, plus
-        optional first-party cookies that help us understand how the site is used. We don’t
-        use third-party advertising or tracking cookies. See our{' '}
-        <Link href="/privacy" style={{ color: NEON, textDecoration: 'underline' }}>Privacy Policy</Link>.
-      </div>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
-        <button
-          type="button"
-          onClick={() => choose('all')}
-          style={{ background: NEON, border: 'none', color: '#04121a', borderRadius: 8, padding: '.5rem 1rem', fontSize: '.8rem', fontWeight: 800, cursor: 'pointer' }}
-        >
-          Accept all
-        </button>
-        <button
-          type="button"
-          onClick={() => choose('essential')}
-          style={{ background: 'transparent', border: '1px solid rgba(255,255,255,.22)', color: '#f0f0f5', borderRadius: 8, padding: '.5rem 1rem', fontSize: '.8rem', fontWeight: 700, cursor: 'pointer' }}
-        >
-          Essential only
-        </button>
+      {/* Content row spans the full bar: notice on the left, buttons on the
+          right; wraps to stacked on narrow screens. */}
+      <div style={{ maxWidth: 1260, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap' }}>
+        <div style={{ flex: '1 1 420px', minWidth: 0 }}>
+          <div style={{ fontSize: '.95rem', fontWeight: 700, marginBottom: 4 }}>Cookies on Global DJ Connect</div>
+          <div style={{ fontSize: '.82rem', lineHeight: 1.5, color: 'rgba(235,235,245,.78)' }}>
+            We use cookies that are necessary to keep you signed in and to run the site, plus
+            optional first-party cookies that help us understand how the site is used. We don’t
+            use third-party advertising or tracking cookies. See our{' '}
+            <Link href="/privacy" style={{ color: NEON, textDecoration: 'underline' }}>Privacy Policy</Link>.
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 10, flexShrink: 0 }}>
+          <button
+            type="button"
+            onClick={() => choose('all')}
+            style={{ background: NEON, border: 'none', color: '#04121a', borderRadius: 8, padding: '.55rem 1.2rem', fontSize: '.8rem', fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}
+          >
+            Accept all
+          </button>
+          <button
+            type="button"
+            onClick={() => choose('essential')}
+            style={{ background: 'transparent', border: '1px solid rgba(255,255,255,.22)', color: '#f0f0f5', borderRadius: 8, padding: '.55rem 1.2rem', fontSize: '.8rem', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}
+          >
+            Essential only
+          </button>
+        </div>
       </div>
     </div>
   );
