@@ -42,6 +42,9 @@ export default function PlannerAssistant({
   accent?: string;
 }) {
   const [open, setOpen] = useState(false);
+  // After the first open, the X folds the chat into a reopenable bar instead
+  // of reverting to the mascot character.
+  const [folded, setFolded] = useState(false);
   const launcherSize = useMascotLauncherSize(112, 76);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
@@ -75,6 +78,27 @@ export default function PlannerAssistant({
     } finally {
       setBusy(false);
     }
+  }
+
+  if (!open && folded) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label="Open the planner chat"
+        style={{
+          position: 'fixed', right: 18, bottom: 18, zIndex: 4000,
+          display: 'flex', alignItems: 'center', gap: 8,
+          padding: '8px 14px 8px 10px', borderRadius: 100, cursor: 'pointer',
+          border: '1px solid rgba(0,224,164,.5)', background: '#0e0e14', color: '#d6fff2',
+          boxShadow: '0 8px 24px rgba(0,0,0,.45)', fontFamily: 'inherit',
+        }}
+      >
+        <HelperMascot variant="planner" size={26} title="Planner helper" />
+        <span style={{ fontWeight: 700, fontSize: 13 }}>Planner</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#00e0a4" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" style={{ marginLeft: 1 }}><polyline points="18 15 12 9 6 15" /></svg>
+      </button>
+    );
   }
 
   if (!open) {
@@ -113,7 +137,7 @@ export default function PlannerAssistant({
           <HelperMascot variant="planner" size={28} title="Planner helper" />
           Planner Assistant
         </div>
-        <button type="button" onClick={() => setOpen(false)} aria-label="Close" style={{ background: 'none', border: 'none', color: '#9aa0b4', fontSize: 18, cursor: 'pointer', lineHeight: 1 }}>✕</button>
+        <button type="button" onClick={() => { setOpen(false); setFolded(true); }} aria-label="Close" style={{ background: 'none', border: 'none', color: '#9aa0b4', fontSize: 18, cursor: 'pointer', lineHeight: 1 }}>✕</button>
       </div>
 
       <div ref={scrollRef} style={{ flex: 1, overflowY: 'auto', padding: '14px 14px 4px', display: 'flex', flexDirection: 'column', gap: 10 }}>
