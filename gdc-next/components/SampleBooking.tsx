@@ -1,24 +1,25 @@
 'use client';
 
-// SampleBooking — a demo booking card pinned to the top of the Dashboard for new
-// DJs, so they can see what a real booking looks like before they have one. It's
-// NOT a database row: it's a self-contained presentational card (its own inline
-// styling, no dependency on the real booking-card internals), clearly marked as
-// a sample, dismissable for good, with a "Take a tour" button that walks through
-// its parts via the SiteTour engine.
+// SampleBooking — a demo booking pinned to the top of the Dashboard for new DJs
+// so they can see a booking before they have one. It renders the REAL booking
+// card (BookingRow), inside the SAME grid wrappers + column headers the live
+// list uses, so it is pixel-for-pixel a regular booking — only fed with fake
+// data and held read-only (wrapped non-interactive, no edit/delete, no-op
+// handlers) so nothing hits the server. A SAMPLE banner and the tour/dismiss
+// controls sit above the card.
 //
-// Two variants, deliberately different so each DJ type recognises their own
-// world:
-//   • mobile → a wedding (ceremony + reception, planner, add-ons, deposit/balance)
-//   • club   → a club headline set (set time, rider, flat fee)
+// Two variants, deliberately different:
+//   • mobile → a wedding (ceremony + reception, planner, add-ons, deposit paid)
+//   • club   → a club headline set (rider + guest list, flat fee)
 //
-// The card exposes data-tour anchors (sample-booking / sample-event /
-// sample-pipeline / sample-money / sample-actions) that lib/siteTour.ts's
-// bookingTourSteps() points at. Clicking "Take a tour" fires
-// `gdc:start-booking-tour` with the djType; SiteTour (mounted in Header) runs the
-// matching walkthrough.
+// The whole thing is dismissable for good (localStorage). "Take a tour" fires
+// `gdc:start-booking-tour` with the djType; SiteTour (mounted in Header) runs
+// the matching walkthrough over the card.
 
 import { useEffect, useState } from 'react';
+import BookingRow, { ColumnHeaders } from '@/app/(main)/upcoming-bookings/BookingRow';
+import type { UpcomingBooking, BookingPayment, BookingPlannerSummary } from '@/app/(main)/upcoming-bookings/page';
+import styles from '@/app/(main)/upcoming-bookings/upcomingBookings.module.css';
 
 const NEON = 'var(--neon,#00e0a4)';
 
@@ -29,72 +30,113 @@ interface SampleBookingProps {
   userId: string;
 }
 
-// ── variant content ─────────────────────────────────────────────────────────
+// ── fake data ────────────────────────────────────────────────────────────────
+// A complete UpcomingBooking so the real card renders exactly as it would for a
+// live booking. Both variants are mid-pipeline (contract signed, deposit paid,
+// balance still due) so the status cells show a realistic mix.
 
-type Stage = { label: string; done: boolean; current?: boolean };
+const noop = () => {};
 
-type Variant = {
-  tag: string;            // small kicker above the title
-  title: string;          // client / event name
-  when: string;           // date + time line
-  where: string;          // venue + city
-  rows: [string, string][]; // event-detail rows (label, value)
-  stages: Stage[];        // pipeline
-  money: { label: string; value: string; note?: string }[];
-};
-
-function mobileVariant(): Variant {
+function fakeMobileBooking(): { booking: UpcomingBooking; payments: BookingPayment[]; planner: BookingPlannerSummary } {
+  const id = 'sample-mobile';
   return {
-    tag: 'Wedding',
-    title: 'Sarah & James',
-    when: 'Sat, Jun 13 2026 · 4:30 PM – 11:00 PM',
-    where: 'The Grand Oak Estate · Nashville, TN',
-    rows: [
-      ['Package', 'Wedding Reception + Ceremony audio'],
-      ['Guests', '140'],
-      ['Add-ons', 'Uplighting, Cold sparks for first dance'],
-      ['Timeline', 'Ceremony 4:30 · Cocktail 5:15 · Reception 6:30'],
+    booking: {
+      id,
+      event_date: '2026-06-13',
+      start_time: '16:30',
+      end_time: '23:00',
+      venue_name: 'The Grand Oak Estate',
+      venue_address: '1200 Estate Dr, Nashville, TN',
+      venue_lat: null,
+      venue_lon: null,
+      venue_type: 'wedding',
+      venue_type_desc: null,
+      set_type: null,
+      equipment: null,
+      room_details: null,
+      guest_count: 140,
+      event_type: 'Wedding',
+      event_details: null,
+      booking_type: 'mobile',
+      is_manual: false,
+      requester_name: 'Sarah & James',
+      host_email: 'sarah.james@example.com',
+      account_email: 'sarah.james@example.com',
+      package_title: 'Wedding Reception + Ceremony',
+      package_category: 'wedding',
+      ceremony_needed: true,
+      ceremony_start_time: '16:30',
+      ceremony_included: false,
+      ceremony_price: 300,
+      cocktail_needed: true,
+      cocktail_start_time: '17:15',
+      cocktail_included: true,
+      addons: [{ title: 'Uplighting', price: 150 }, { title: 'Cold sparks', price: 250 }],
+      quoted_rate: 2400,
+      deposit_pct: 25,
+      deposit_amount: 600,
+      currency: 'USD',
+      status: 'accepted',
+      created_at: '2026-01-05T15:00:00Z',
+      accepted_at: '2026-01-06T17:00:00Z',
+      contract_status: 'signed',
+      contract_sent_at: '2026-01-07T12:00:00Z',
+      contract_signed_at: '2026-01-08T14:00:00Z',
+      requires_contract: true,
+      planner_status: 'partial',
+      planner_sent_at: '2026-01-10T10:00:00Z',
+    } as UpcomingBooking,
+    payments: [
+      { id: 'sample-dep', booking_id: id, kind: 'deposit', amount: 600, amount_paid: 600, currency: 'USD', status: 'paid', method: 'card', client_intent: null, due_date: null, confirmed_at: '2026-01-09T18:00:00Z' },
+      { id: 'sample-bal', booking_id: id, kind: 'balance', amount: 1800, amount_paid: 0, currency: 'USD', status: 'requested', method: null, client_intent: null, due_date: '2026-06-06' },
     ],
-    stages: [
-      { label: 'Request', done: true },
-      { label: 'Accepted', done: true },
-      { label: 'Contract signed', done: true },
-      { label: 'Deposit paid', done: true },
-      { label: 'Planner', done: false, current: true },
-      { label: 'Final balance', done: false },
-    ],
-    money: [
-      { label: 'Total', value: '$2,400' },
-      { label: 'Deposit', value: '$600', note: 'paid' },
-      { label: 'Balance due', value: '$1,800', note: 'due Jun 6' },
-    ],
+    planner: { id: 'sample-planner', status: 'partial', answered: 12, total: 34 },
   };
 }
 
-function clubVariant(): Variant {
+function fakeClubBooking(): { booking: UpcomingBooking; payments: BookingPayment[]; planner: undefined } {
+  const id = 'sample-club';
   return {
-    tag: 'Club night',
-    title: 'Pulse Nightclub — Headline Set',
-    when: 'Fri, Mar 6 2026 · 11:00 PM – 2:00 AM',
-    where: 'Pulse Nightclub · Miami, FL',
-    rows: [
-      ['Set', 'Headliner · 3 hours'],
-      ['Genre', 'House / Tech-house'],
-      ['Rider', 'Sent — awaiting venue confirm'],
-      ['Guest list', '2 names'],
+    booking: {
+      id,
+      event_date: '2026-03-06',
+      start_time: '23:00',
+      end_time: '02:00',
+      venue_name: 'Pulse Nightclub',
+      venue_address: '55 Ocean Dr, Miami, FL',
+      venue_lat: null,
+      venue_lon: null,
+      venue_type: 'club',
+      venue_type_desc: null,
+      set_type: 'Headliner',
+      equipment: 'House system (Pioneer CDJ-3000 x2, DJM-900)',
+      room_details: 'Main room',
+      guest_count: null,
+      event_type: 'Club night',
+      event_details: 'House / tech-house headline set, 3 hours.',
+      booking_type: 'club',
+      is_manual: false,
+      requester_name: 'Pulse Nightclub',
+      host_email: 'bookings@pulseclub.example.com',
+      account_email: 'bookings@pulseclub.example.com',
+      quoted_rate: 800,
+      deposit_pct: 20,
+      deposit_amount: 160,
+      currency: 'USD',
+      status: 'accepted',
+      created_at: '2026-01-02T15:00:00Z',
+      accepted_at: '2026-01-03T17:00:00Z',
+      contract_status: 'signed',
+      contract_sent_at: '2026-01-04T12:00:00Z',
+      contract_signed_at: '2026-01-05T14:00:00Z',
+      requires_contract: true,
+      rider_confirmed_at: null,
+    } as UpcomingBooking,
+    payments: [
+      { id: 'sample-cdep', booking_id: id, kind: 'deposit', amount: 160, amount_paid: 160, currency: 'USD', status: 'paid', method: 'card', client_intent: null, due_date: null, confirmed_at: '2026-01-06T18:00:00Z' },
+      { id: 'sample-cbal', booking_id: id, kind: 'balance', amount: 640, amount_paid: 0, currency: 'USD', status: 'requested', method: null, client_intent: null, due_date: '2026-03-06' },
     ],
-    stages: [
-      { label: 'Request', done: true },
-      { label: 'Accepted', done: true },
-      { label: 'Rider sent', done: true },
-      { label: 'Confirmed', done: false, current: true },
-      { label: 'Paid', done: false },
-    ],
-    money: [
-      { label: 'Fee', value: '$800' },
-      { label: 'Deposit', value: '$160', note: 'paid' },
-      { label: 'Balance', value: '$640', note: 'on the night' },
-    ],
+    planner: undefined,
   };
 }
 
@@ -111,7 +153,8 @@ export default function SampleBooking({ djType, userId }: SampleBookingProps) {
 
   if (hidden) return null;
 
-  const v = djType === 'club' ? clubVariant() : mobileVariant();
+  const isClub = djType === 'club';
+  const { booking, payments, planner } = isClub ? fakeClubBooking() : fakeMobileBooking();
 
   const dismiss = () => {
     try { localStorage.setItem(`gdc_sample_booking_dismissed_${userId}`, '1'); } catch { /* ignore */ }
@@ -123,19 +166,9 @@ export default function SampleBooking({ djType, userId }: SampleBookingProps) {
   };
 
   return (
-    <div
-      data-tour="sample-booking"
-      style={{
-        position: 'relative',
-        border: `1px solid ${NEON}`,
-        borderRadius: 14,
-        background: 'linear-gradient(180deg, rgba(0,224,164,.06), rgba(0,0,0,0))',
-        padding: '16px 18px 18px',
-        marginBottom: 20,
-      }}
-    >
-      {/* Sample banner + controls */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
+    <div data-tour="sample-booking" style={{ marginBottom: 22 }}>
+      {/* SAMPLE banner + controls — the only interactive part. */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
           <span style={{ fontSize: '.6rem', fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase', color: '#04121a', background: NEON, borderRadius: 6, padding: '3px 8px' }}>
             Sample
@@ -163,85 +196,45 @@ export default function SampleBooking({ djType, userId }: SampleBookingProps) {
         </div>
       </div>
 
-      {/* Title + when/where */}
-      <div data-tour="sample-event" style={{ marginBottom: 14 }}>
-        <div style={{ fontSize: '.62rem', fontWeight: 700, letterSpacing: '.09em', textTransform: 'uppercase', color: NEON, marginBottom: 4 }}>{v.tag}</div>
-        <div style={{ fontSize: '1.15rem', fontWeight: 800, lineHeight: 1.2 }}>{v.title}</div>
-        <div style={{ fontSize: '.82rem', color: 'rgba(235,235,245,.8)', marginTop: 4 }}>{v.when}</div>
-        <div style={{ fontSize: '.82rem', color: 'var(--muted,#8a8aa0)' }}>{v.where}</div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(96px,auto) 1fr', gap: '6px 14px', marginTop: 12 }}>
-          {v.rows.map(([label, val]) => (
-            <RowLine key={label} label={label} val={val} />
-          ))}
-        </div>
-      </div>
-
-      {/* Pipeline */}
-      <div data-tour="sample-pipeline" style={{ margin: '16px 0', paddingTop: 14, borderTop: '1px solid rgba(255,255,255,.08)' }}>
-        <div style={{ fontSize: '.62rem', fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--muted,#8a8aa0)', marginBottom: 10 }}>
-          Booking progress
-        </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          {v.stages.map((s) => (
-            <span
-              key={s.label}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                fontSize: '.74rem',
-                fontWeight: 700,
-                padding: '5px 10px',
-                borderRadius: 999,
-                border: `1px solid ${s.done ? NEON : s.current ? NEON : 'rgba(255,255,255,.16)'}`,
-                background: s.done ? 'rgba(0,224,164,.14)' : s.current ? 'rgba(0,224,164,.06)' : 'transparent',
-                color: s.done ? NEON : s.current ? NEON : 'var(--muted,#8a8aa0)',
-              }}
-            >
-              <span aria-hidden>{s.done ? '✓' : s.current ? '•' : '○'}</span>
-              {s.label}
-            </span>
-          ))}
-        </div>
-      </div>
-
-      {/* Money */}
-      <div data-tour="sample-money" style={{ display: 'flex', flexWrap: 'wrap', gap: 20, paddingTop: 14, borderTop: '1px solid rgba(255,255,255,.08)' }}>
-        {v.money.map((m) => (
-          <div key={m.label}>
-            <div style={{ fontSize: '.62rem', fontWeight: 700, letterSpacing: '.07em', textTransform: 'uppercase', color: 'var(--muted,#8a8aa0)' }}>{m.label}</div>
-            <div style={{ fontSize: '1.05rem', fontWeight: 800 }}>
-              {m.value}
-              {m.note && <span style={{ fontSize: '.7rem', fontWeight: 600, color: 'var(--muted,#8a8aa0)', marginLeft: 6 }}>{m.note}</span>}
+      {/* The REAL card. Wrapped non-interactive so it's a faithful, inert replica
+          — same component, same grid wrappers and column headers as the live
+          list, so it reads exactly like a regular booking. A SAMPLE ribbon marks
+          its corner. */}
+      <div
+        data-tour="sample-card"
+        style={{ position: 'relative', border: `1px solid ${NEON}`, borderRadius: 16, padding: 8, background: 'rgba(0,224,164,.03)' }}
+      >
+        <span
+          style={{ position: 'absolute', top: 10, right: 12, zIndex: 2, fontSize: '.58rem', fontWeight: 800, letterSpacing: '.12em', textTransform: 'uppercase', color: '#04121a', background: NEON, borderRadius: 5, padding: '2px 7px', pointerEvents: 'none' }}
+        >
+          Sample
+        </span>
+        <div style={{ pointerEvents: 'none', userSelect: 'none' }} aria-hidden="true">
+          <div className={`${styles.monthList} ${isClub ? styles.monthListClub : ''}`}>
+            <ColumnHeaders djType={djType} />
+            <div className={styles.monthItems}>
+              <BookingRow
+                booking={booking}
+                djType={djType}
+                userId={userId}
+                actingRole="owner"
+                clubDepositPct={20}
+                taxPct={0}
+                requireContract
+                archive={false}
+                payments={payments}
+                onPaymentsChange={noop}
+                onMutated={noop}
+                canPro
+                planner={planner}
+                onPlannerChange={noop}
+                riderEnabled={isClub}
+                guestlistEnabled={isClub}
+              />
             </div>
           </div>
-        ))}
-      </div>
-
-      {/* Actions — mirror the kind of controls a real card has, but inert here. */}
-      <div data-tour="sample-actions" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 16 }}>
-        {(djType === 'club'
-          ? ['Send rider', 'Request deposit', 'Message venue']
-          : ['Send planner', 'Request balance', 'Message client']
-        ).map((a) => (
-          <span
-            key={a}
-            style={{ fontSize: '.76rem', fontWeight: 700, padding: '6px 12px', borderRadius: 8, border: '1px solid rgba(255,255,255,.18)', color: 'rgba(235,235,245,.85)' }}
-          >
-            {a}
-          </span>
-        ))}
+        </div>
       </div>
     </div>
-  );
-}
-
-function RowLine({ label, val }: { label: string; val: string }) {
-  return (
-    <>
-      <div style={{ fontSize: '.78rem', color: 'var(--muted,#8a8aa0)' }}>{label}</div>
-      <div style={{ fontSize: '.82rem', color: 'rgba(235,235,245,.9)' }}>{val}</div>
-    </>
   );
 }
