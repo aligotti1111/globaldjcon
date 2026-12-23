@@ -112,7 +112,7 @@ export default function DjAssistant() {
   const router = useRouter();
   const [enabled, setEnabled] = useState(loadEnabled);
   const [open, setOpen] = useState(false);
-  const launcherSize = useMascotLauncherSize();
+  const launcherSize = useMascotLauncherSize(112, 76);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState<Msg[]>(loadSaved);
@@ -239,9 +239,10 @@ export default function DjAssistant() {
           className={styles.launcher}
           onClick={() => setOpen(true)}
           aria-label="Open assistant"
-          style={{ background: 'transparent', border: 'none', boxShadow: 'none', padding: 0 }}
+          style={{ background: 'transparent', border: 'none', boxShadow: 'none', padding: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}
         >
           <HelperMascot variant="assistant" size={launcherSize} title="Assistant" />
+          <span style={{ color: '#3b82f6', fontWeight: 700, fontSize: 13, letterSpacing: .2, textShadow: '0 0 8px rgba(59,130,246,.55)', fontFamily: 'inherit' }}>Assistant</span>
         </button>
       )}
 
