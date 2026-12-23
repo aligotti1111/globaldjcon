@@ -112,6 +112,9 @@ export default function DjAssistant() {
   const router = useRouter();
   const [enabled, setEnabled] = useState(loadEnabled);
   const [open, setOpen] = useState(false);
+  // Once the chat has been opened, closing it with the X (or minimize) folds it
+  // into a small reopenable chat bar instead of reverting to the mascot.
+  const [folded, setFolded] = useState(false);
   const launcherSize = useMascotLauncherSize(112, 76);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -229,12 +232,13 @@ export default function DjAssistant() {
   // panel so they land on the page. Only internal paths reach here.
   const navigate = (href: string) => {
     setOpen(false);
+    setFolded(true);
     try { router.push(href); } catch { window.location.href = href; }
   };
 
   return (
     <>
-      {!open && (
+      {!open && !folded && (
         <button
           className={`${styles.launcher} gdcMascotLauncher`}
           onClick={() => setOpen(true)}
@@ -243,6 +247,18 @@ export default function DjAssistant() {
         >
           <HelperMascot variant="assistant" size={launcherSize} title="Assistant" />
           <span style={{ color: '#3b82f6', fontWeight: 700, fontSize: 13, letterSpacing: .2, textShadow: '0 0 8px rgba(59,130,246,.55)', fontFamily: 'inherit' }}>Assistant</span>
+        </button>
+      )}
+
+      {!open && folded && (
+        <button
+          onClick={() => setOpen(true)}
+          aria-label="Open assistant chat"
+          style={{ position: 'fixed', right: 20, bottom: 20, zIndex: 1200, display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px 8px 10px', borderRadius: 100, border: '1px solid rgba(59,130,246,.5)', background: '#0c0c11', color: '#cfe0ff', cursor: 'pointer', boxShadow: '0 8px 24px rgba(0,0,0,.45)', fontFamily: 'inherit' }}
+        >
+          <HelperMascot variant="assistant" size={26} title="Assistant" />
+          <span style={{ fontWeight: 700, fontSize: 13 }}>Assistant</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" style={{ marginLeft: 1 }}><polyline points="18 15 12 9 6 15" /></svg>
         </button>
       )}
 
@@ -265,10 +281,10 @@ export default function DjAssistant() {
               <button className={styles.min} onClick={() => resize(1)} disabled={size === 'lg'} aria-label="Make wider" title="Make wider" style={{ opacity: size === 'lg' ? 0.35 : 1 }}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 7 5 12 9 17" /><polyline points="15 7 19 12 15 17" /></svg>
               </button>
-              <button className={styles.min} onClick={() => setOpen(false)} aria-label="Minimize" title="Minimize">
+              <button className={styles.min} onClick={() => { setOpen(false); setFolded(true); }} aria-label="Minimize" title="Minimize">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><line x1="6" y1="12" x2="18" y2="12" /></svg>
               </button>
-              <button className={styles.close} onClick={() => setOpen(false)} aria-label="Close">&times;</button>
+              <button className={styles.close} onClick={() => { setOpen(false); setFolded(true); }} aria-label="Close">&times;</button>
             </div>
           </div>
 
