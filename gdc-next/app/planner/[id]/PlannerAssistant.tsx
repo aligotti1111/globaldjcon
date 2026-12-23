@@ -81,10 +81,11 @@ export default function PlannerAssistant({
     return (
       <button
         type="button"
+        className="gdcMascotLauncher"
         onClick={() => setOpen(true)}
         aria-label="Open the planner assistant"
         style={{
-          position: 'fixed', right: 18, bottom: 18, zIndex: 4000,
+          position: 'fixed', right: 18, bottom: 40, zIndex: 4000,
           display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1,
           padding: 0, border: 'none', cursor: 'pointer',
           background: 'transparent', boxShadow: 'none', fontFamily: 'inherit',
