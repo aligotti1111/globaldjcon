@@ -14,7 +14,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import styles from './DjAssistant.module.css';
-import HelperMascot from './HelperMascot';
+import HelperMascot, { useMascotLauncherSize } from './HelperMascot';
 import { ContactTrigger } from '@/components/ContactModal';
 
 type Msg = { role: 'user' | 'assistant'; content: string; ts: number; isError?: boolean };
@@ -112,6 +112,7 @@ export default function DjAssistant() {
   const router = useRouter();
   const [enabled, setEnabled] = useState(loadEnabled);
   const [open, setOpen] = useState(false);
+  const launcherSize = useMascotLauncherSize();
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState<Msg[]>(loadSaved);
@@ -234,9 +235,13 @@ export default function DjAssistant() {
   return (
     <>
       {!open && (
-        <button className={styles.launcher} onClick={() => setOpen(true)} aria-label="Open assistant">
-          <HelperMascot variant="assistant" size={40} title="Assistant" />
-          <span>Assistant</span>
+        <button
+          className={styles.launcher}
+          onClick={() => setOpen(true)}
+          aria-label="Open assistant"
+          style={{ background: 'transparent', border: 'none', boxShadow: 'none', padding: 0 }}
+        >
+          <HelperMascot variant="assistant" size={launcherSize} title="Assistant" />
         </button>
       )}
 
