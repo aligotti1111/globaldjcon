@@ -755,7 +755,7 @@ const LANDING_BODY = String.raw`
       📍
     </button>
     <!-- Owner setup stepper portals in here so it shares the search row. -->
-    <div id="gdc-setup-slot" style="flex:1;min-width:0;display:flex;overflow-x:auto"></div>
+    <div id="gdc-setup-slot" style="flex:1;min-width:0;display:flex;justify-content:center;overflow:visible"></div>
   </div>
 </div>
 
