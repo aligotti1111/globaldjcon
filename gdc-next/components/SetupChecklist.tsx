@@ -249,7 +249,7 @@ export default function SetupChecklist() {
     const shortLabel = (s: { id: string; label: string }) =>
       s.id === 'planners' ? 'Planner' : s.id === 'rates' ? 'Equipment' : s.label;
     content = (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 440, margin: '0 auto', padding: '0 16px', boxSizing: 'border-box' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: isMobile ? '100%' : 440, maxWidth: '100%', margin: '0 auto', padding: '0 16px', boxSizing: 'border-box' }}>
         {/* Header: title + progress read-out + dismiss. Wraps on very narrow
             screens so nothing clips. */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
