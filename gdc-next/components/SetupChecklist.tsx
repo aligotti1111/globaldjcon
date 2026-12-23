@@ -242,11 +242,13 @@ export default function SetupChecklist() {
     const leftPct = 50 / total;
     const fillWidthPct = Math.max(0, ((targetIdx + 0.5) / total) * 100 - leftPct);
     const R = isMobile ? 24 : 26; // circle diameter — track aligns to its center
-    const RAIL_W = isMobile ? 340 : 480; // max block width; side padding keeps labels off the edges
+    // Pin ONE width so the stepper is the exact same size on every page (the
+    // homepage search-row slot and the fallback strip both give it different
+    // room otherwise). Desktop is a fixed 440; mobile fills the width (capped).
     const shortLabel = (s: { id: string; label: string }) =>
       s.id === 'planners' ? 'Planner' : s.id === 'rates' ? 'Equipment' : s.label;
     content = (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: RAIL_W, margin: '0 auto', padding: '0 16px', boxSizing: 'border-box' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: isMobile ? '100%' : 440, maxWidth: '100%', margin: '0 auto', padding: '0 16px', boxSizing: 'border-box' }}>
         {/* Header: title + progress read-out + dismiss. Wraps on very narrow
             screens so nothing clips. */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
@@ -291,7 +293,7 @@ export default function SetupChecklist() {
                   <span aria-hidden style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: R, height: R, borderRadius: '50%', flexShrink: 0, fontFamily: 'var(--body)', fontSize: '.64rem', fontWeight: 800, ...circleStyle }}>
                     {s.done ? '✓' : i + 1}
                   </span>
-                  <span style={{ fontFamily: 'var(--body)', fontSize: isMobile ? '.52rem' : '.58rem', lineHeight: 1.15, color: labelColor, fontWeight: isCurrent ? 700 : 600, textAlign: 'center', letterSpacing: '.02em' }}>
+                  <span style={{ fontFamily: 'var(--body)', fontSize: isMobile ? '.52rem' : '.58rem', lineHeight: 1.15, color: labelColor, fontWeight: isCurrent ? 700 : 600, textAlign: 'center', letterSpacing: '.02em', width: '100%', overflowWrap: 'anywhere', hyphens: 'auto' }}>
                     {shortLabel(s)}
                   </span>
                 </Link>
