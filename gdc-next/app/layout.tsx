@@ -38,6 +38,7 @@
 import type { Metadata } from 'next';
 import { AuthProvider } from '@/components/AuthProvider';
 import Toaster from '@/components/Toaster';
+import CookieBanner from '@/components/CookieBanner';
 import { createClient } from '@/lib/supabase/server';
 import type { CurrentUser, UserProfile } from '@/types/db';
 // Self-hosted fonts (served from our own origin) instead of a runtime <link> to
@@ -159,6 +160,7 @@ export default async function RootLayout({
       <body>
         <AuthProvider initialUser={initialUser}>{children}</AuthProvider>
         <Toaster />
+        <CookieBanner />
       </body>
     </html>
   );
