@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState } from 'react';
 import styles from './bookingBot.module.css';
 import { saveBookingPrefill } from '@/lib/bookingPrefill';
-import HelperMascot from '@/components/HelperMascot';
+import HelperMascot, { useMascotLauncherSize } from '@/components/HelperMascot';
 
 type Msg = { role: 'user' | 'assistant'; content: string };
 
@@ -91,6 +91,7 @@ function saveSentMsgs(slug: string, set: Set<number>): void {
 
 export default function BookingBot({ slug, djName }: { slug: string; djName: string | null }) {
   const [open, setOpen] = useState(false);
+  const launcherSize = useMascotLauncherSize();
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -244,9 +245,13 @@ export default function BookingBot({ slug, djName }: { slug: string; djName: str
   return (
     <>
       {!open && (
-        <button className={styles.launcher} onClick={() => setOpen(true)} aria-label="Assistant">
-          <HelperMascot variant="booking" size={40} title="Booking helper" />
-          <span>Assistant</span>
+        <button
+          className={styles.launcher}
+          onClick={() => setOpen(true)}
+          aria-label="Assistant"
+          style={{ background: 'transparent', border: 'none', boxShadow: 'none', padding: 0 }}
+        >
+          <HelperMascot variant="booking" size={launcherSize} title="Booking helper" />
         </button>
       )}
 
