@@ -129,31 +129,20 @@ export function SiteTour() {
 
   useEffect(() => {
     if (!active) return;
+    // Keep the spotlight glued to its target as the page scrolls or resizes —
+    // the page stays fully scrollable; the hole just tracks the element.
     const onMove = () => measure();
     window.addEventListener('resize', onMove);
-    // Still re-measure on any programmatic scroll the engine itself triggers.
     window.addEventListener('scroll', onMove, true);
-
-    // Lock the page while the tour is open: the spotlight is positioned to the
-    // target, so letting the user scroll the page out from under it just makes
-    // the highlight drift. They move through the tour with Next / Back instead.
-    const blockWheel = (e: Event) => e.preventDefault();
-    window.addEventListener('wheel', blockWheel, { passive: false });
-    window.addEventListener('touchmove', blockWheel, { passive: false });
-    const SCROLL_KEYS = new Set([' ', 'PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown']);
-
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') stop();
       else if (e.key === 'ArrowRight') setIdx((i) => Math.min(i + 1, steps.length - 1));
       else if (e.key === 'ArrowLeft') setIdx((i) => Math.max(i - 1, 0));
-      else if (SCROLL_KEYS.has(e.key)) e.preventDefault(); // don't scroll the page
     };
-    window.addEventListener('keydown', onKey, { passive: false } as AddEventListenerOptions);
+    window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('resize', onMove);
       window.removeEventListener('scroll', onMove, true);
-      window.removeEventListener('wheel', blockWheel);
-      window.removeEventListener('touchmove', blockWheel);
       window.removeEventListener('keydown', onKey);
     };
   }, [active, measure, stop, steps.length]);
