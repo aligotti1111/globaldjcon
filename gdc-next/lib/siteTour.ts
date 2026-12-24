@@ -48,9 +48,29 @@ export function packagesTourSteps(djType: 'club' | 'mobile'): TourStep[] {
       body: 'This is where you create the packages a host picks from when they book you — title, what’s included, pricing and photos. A host sees each package exactly as you set it up here.',
     },
     {
-      target: 'pkg-editor',
-      title: 'One list per event type',
-      body: 'General Events is the default list for every event you take. Add pricing for a specific event type (weddings, bar/bat mitzvahs) to give it its own packages and prices. Add-ons and extras live here too. Leave a price blank to have the host request a quote.',
+      target: 'pkg-types',
+      title: 'Your event-type lists',
+      body: 'General Events is the default list that covers every event you take. Pull out specific types — weddings, bar/bat mitzvahs — to give each its own packages and prices. Add-ons/Extras live here too.',
+    },
+    {
+      target: 'pkg-remove',
+      title: 'Put a type back under General',
+      body: 'The ✕ next to a pulled-out event type folds it back into General Events — its own packages go away and it uses the General pricing again.',
+    },
+    {
+      target: 'pkg-addpackage',
+      title: 'Add another package',
+      body: 'Offer more than one option for the selected list — a basic and a premium, say. Each package gets its own title, pricing and photos.',
+    },
+    {
+      target: 'pkg-custom',
+      title: 'Add custom pricing for a type',
+      body: 'Pick an event type here to give it its own pricing, separate from General Events — perfect when weddings cost more than a birthday party.',
+    },
+    {
+      target: 'pkg-edittypes',
+      title: 'Edit the event types you DJ',
+      body: 'Add or rename the kinds of events you take on. Those choices are what a host sees when they start a booking request.',
     },
   ];
 }
