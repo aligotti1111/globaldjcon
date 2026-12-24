@@ -498,7 +498,7 @@ export default function MobilePackagesEditor({
           )}
         </button>
         {cat !== 'general' && (
-          <span role="button" title="Back under General" aria-label={`Put ${labelFor(cat)} back under General`} onClick={(e) => { e.stopPropagation(); removeEventType(cat); }} style={{ color: 'var(--muted)', cursor: 'pointer', fontSize: '1.25rem', lineHeight: 1, flexShrink: 0 }}>&times;</span>
+          <span data-tour="pkg-remove" role="button" title="Back under General" aria-label={`Put ${labelFor(cat)} back under General`} onClick={(e) => { e.stopPropagation(); removeEventType(cat); }} style={{ color: 'var(--muted)', cursor: 'pointer', fontSize: '1.25rem', lineHeight: 1, flexShrink: 0 }}>&times;</span>
         )}
       </div>
     );
@@ -544,7 +544,7 @@ export default function MobilePackagesEditor({
             </button>
           );
         })}
-        <button type="button" style={addPkgBtn} onClick={() => addPackageTo(cat)}>+ Add Package</button>
+        <button data-tour="pkg-addpackage" type="button" style={addPkgBtn} onClick={() => addPackageTo(cat)}>+ Add Package</button>
       </>
     );
   };
@@ -654,7 +654,7 @@ export default function MobilePackagesEditor({
     <div style={{ display: 'flex', gap: 18, alignItems: 'flex-start', flexWrap: 'wrap' }}>
       <style>{`@keyframes gdcEditBlink{0%,49%{opacity:1}50%,100%{opacity:0}}`}</style>
       {/* ── SIDEBAR (full-width accordion on mobile) ── */}
-      <aside style={isNarrow ? { flex: '1 1 100%', width: '100%' } : { flex: '1 1 230px', maxWidth: 300, minWidth: 220 }}>
+      <aside data-tour="pkg-types" style={isNarrow ? { flex: '1 1 100%', width: '100%' } : { flex: '1 1 230px', maxWidth: 300, minWidth: 220 }}>
         {renderCategory('general')}
         {railTypes.map((t) => renderCategory(t))}
         {/* ── ADD-ONS entry ── Sits right under the last event type, styled like a
@@ -694,7 +694,7 @@ export default function MobilePackagesEditor({
         {(addableTypes.length > 0 || onEventTypesSave) && (
           <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 8 }}>
             {addableTypes.length > 0 && (
-              <div style={{ position: 'relative', display: 'inline-flex', alignSelf: 'flex-start', border: '1px solid rgba(0,224,164,.45)', borderRadius: 8 }}>
+              <div data-tour="pkg-custom" style={{ position: 'relative', display: 'inline-flex', alignSelf: 'flex-start', border: '1px solid rgba(0,224,164,.45)', borderRadius: 8 }}>
                 <select
                   aria-label="Add an event type with its own packages"
                   value=""
@@ -708,7 +708,7 @@ export default function MobilePackagesEditor({
               </div>
             )}
             {onEventTypesSave && (
-              <button type="button" onClick={openEtEditor} style={{ background: 'none', border: '1px solid rgba(255,255,255,.22)', color: '#c9c9d4', borderRadius: 8, padding: '.45rem .7rem', fontFamily: "'Space Mono', monospace", fontSize: '.58rem', fontWeight: 700, letterSpacing: '.05em', textTransform: 'uppercase', cursor: 'pointer', textAlign: 'left', alignSelf: 'flex-start' }}>
+              <button data-tour="pkg-edittypes" type="button" onClick={openEtEditor} style={{ background: 'none', border: '1px solid rgba(255,255,255,.22)', color: '#c9c9d4', borderRadius: 8, padding: '.45rem .7rem', fontFamily: "'Space Mono', monospace", fontSize: '.58rem', fontWeight: 700, letterSpacing: '.05em', textTransform: 'uppercase', cursor: 'pointer', textAlign: 'left', alignSelf: 'flex-start' }}>
                 Edit Event Types (You DJ)
               </button>
             )}
