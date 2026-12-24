@@ -190,7 +190,9 @@ export function SiteTour() {
             boxShadow: '0 0 0 9999px rgba(0,0,0,.72)',
             outline: `2px solid ${NEON}`,
             outlineOffset: 2,
-            transition: 'top .2s, left .2s, width .2s, height .2s',
+            // No transition: during scroll the hole re-measures every frame, and
+            // an animated transition makes it lag/float behind the element. Snap
+            // straight to the measured rect so it stays glued to its target.
             pointerEvents: 'auto',
           }}
         />
