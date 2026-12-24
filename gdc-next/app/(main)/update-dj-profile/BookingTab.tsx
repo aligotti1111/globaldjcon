@@ -799,6 +799,7 @@ export default function BookingTab({
               edits in local draft state, so unmounting on tab switch would throw
               away in-progress changes. display:none keeps the drafts alive. */}
           <div
+            data-tour="pkg-section"
             className={styles.sectionCard}
             style={{ display: (!activeSection || activeSection === 'packages') ? undefined : 'none' }}
           >
