@@ -220,7 +220,7 @@ export function SiteTour() {
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
           <span style={{ fontSize: '.6rem', fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: NEON }}>
-            Site tour
+            Site tour · {idx + 1}/{steps.length}
           </span>
           <button
             type="button"
