@@ -539,6 +539,22 @@ export default function BookingSettingsClient({ initialProfile, hasBookingAccess
           background: 'transparent', border: 'none', borderRadius: 0, padding: 0, boxShadow: 'none',
         }}
       >
+          {/* Take-a-tour launcher — only on the Packages (mobile) / Rates (club)
+              tab, where the layout differs most by account type. Fires the
+              packages tour; SiteTour (mounted in Header) runs the matching
+              club-vs-mobile walkthrough over the real controls. */}
+          {((djType === 'club' && secTab === 'rates') || (isMobile && secTab === 'packages')) && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new CustomEvent('gdc:start-packages-tour', { detail: { djType } }))}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 999, border: '1px solid var(--neon,#00e0a4)', background: 'rgba(0,224,164,.1)', color: 'var(--neon,#00e0a4)', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}
+              >
+                <span aria-hidden>🧭</span> Take a tour
+              </button>
+            </div>
+          )}
+
           {djType === 'club' ? (
             <ClubBookingTab
               bookingSettings={bookingSettings}
