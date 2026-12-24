@@ -50,7 +50,12 @@ export function packagesTourSteps(djType: 'club' | 'mobile'): TourStep[] {
     {
       target: 'pkg-types',
       title: 'Your event-type lists',
-      body: 'General Events is the default list that covers every event you take. Pull out specific types — weddings, bar/bat mitzvahs — to give each its own packages and prices. Add-ons/Extras live here too.',
+      body: 'General Events is the default list that covers every event you take. Pull out specific types — weddings, bar/bat mitzvahs — to give each its own packages and prices.',
+    },
+    {
+      target: 'pkg-addons',
+      title: 'Add-ons & extras',
+      body: 'Optional extras a client can tack onto any package when they book — uplighting, a photo booth, extra hours. Set them once here and every package can offer them.',
     },
     {
       target: 'pkg-remove',
