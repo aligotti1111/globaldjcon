@@ -435,7 +435,7 @@ export default function ClubBookingTab({
 
           {/* ── Equipment section ─────────────────────────────────────── */}
           {(!activeSection || activeSection === 'rates') && (
-            <div className={styles.sectionCard} style={{ marginBottom: 0, borderBottom: 'none', borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }}>
+            <div data-tour="rates-equip" className={styles.sectionCard} style={{ marginBottom: 0, borderBottom: 'none', borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }}>
               <SectionBanner
                 icon="rates"
                 title="Equipment"
@@ -532,7 +532,7 @@ export default function ClubBookingTab({
 
           {/* ── Rates section (MANUAL save) ───────────────────────────── */}
           {(!activeSection || activeSection === 'rates') && (
-            <div className={styles.sectionCard} style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}>
+            <div data-tour="rates-section" className={styles.sectionCard} style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}>
               <SectionBanner
                 icon="rates"
                 title="Rates"
