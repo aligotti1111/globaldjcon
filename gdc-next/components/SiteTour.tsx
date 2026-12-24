@@ -114,10 +114,17 @@ export function SiteTour() {
     if (!active) return;
     const step = steps[idx];
     const el = step ? (document.querySelector(`[data-tour="${step.target}"]`) as HTMLElement | null) : null;
-    if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    // Measure after the smooth scroll settles.
-    const t = setTimeout(measure, 260);
-    return () => clearTimeout(t);
+    // Instant (not smooth) scroll: a smooth scroll is still animating when we
+    // measure, so the spotlight lands on where the target WAS and then drifts as
+    // the page keeps moving. Jump straight there, then measure once layout has
+    // settled (two frames) so the hole is correct on the first paint.
+    if (el) el.scrollIntoView({ block: 'center', behavior: 'auto' });
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => { raf2 = requestAnimationFrame(measure); });
+    // One more measure a beat later, in case a late layout shift (fonts, the
+    // setup stepper loading) moved the target after the frames above.
+    const t = setTimeout(measure, 180);
+    return () => { cancelAnimationFrame(raf1); cancelAnimationFrame(raf2); clearTimeout(t); };
   }, [active, idx, steps, measure]);
 
   useEffect(() => {
