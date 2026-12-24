@@ -665,6 +665,7 @@ export default function MobilePackagesEditor({
         )}
         {onAddonsChange && (
           <div
+            data-tour="pkg-addons"
             style={{
               marginBottom: isNarrow ? 8 : 16,
               ...(view === 'addons'
