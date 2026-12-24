@@ -21,6 +21,40 @@ export type TourStep = {
 
 export type TourVariant = 'dj-free' | 'dj-subscribed' | 'host';
 
+// ── Booking Settings → Packages / Rates walkthrough ──────────────────────────
+// Launched from the Packages (mobile) or Rates (club) tab in Booking Settings.
+// Two completely different layouts, so two completely different tours:
+//   • mobile → packages by event type (General Events list + per-package editor)
+//   • club   → equipment choice + the rate table tied to it
+export function packagesTourSteps(djType: 'club' | 'mobile'): TourStep[] {
+  if (djType === 'club') {
+    return [
+      {
+        target: 'rates-equip',
+        title: 'Start with your equipment',
+        body: 'Pick what you bring to a gig — full system, decks only, or no equipment. Your rates below are tied to this choice, so the venue is quoted the right number automatically.',
+      },
+      {
+        target: 'rates-section',
+        title: 'Set your rates',
+        body: 'These are your default rates — flat, hourly, or “make me an offer.” They apply to every booking unless you override a specific date from the calendar. Hit Save when you’re done.',
+      },
+    ];
+  }
+  return [
+    {
+      target: 'pkg-section',
+      title: 'Build the packages clients book',
+      body: 'This is where you create the packages a host picks from when they book you — title, what’s included, pricing and photos. A host sees each package exactly as you set it up here.',
+    },
+    {
+      target: 'pkg-editor',
+      title: 'One list per event type',
+      body: 'General Events is the default list for every event you take. Add pricing for a specific event type (weddings, bar/bat mitzvahs) to give it its own packages and prices. Add-ons and extras live here too. Leave a price blank to have the host request a quote.',
+    },
+  ];
+}
+
 // ── Dashboard "sample booking" walkthrough ───────────────────────────────────
 // A separate tour, launched from the SampleBooking demo card on the Dashboard.
 // Targets the data-tour anchors inside that card (sample-booking / sample-event
