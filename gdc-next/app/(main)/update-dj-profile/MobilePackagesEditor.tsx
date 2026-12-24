@@ -654,9 +654,13 @@ export default function MobilePackagesEditor({
     <div style={{ display: 'flex', gap: 18, alignItems: 'flex-start', flexWrap: 'wrap' }}>
       <style>{`@keyframes gdcEditBlink{0%,49%{opacity:1}50%,100%{opacity:0}}`}</style>
       {/* ── SIDEBAR (full-width accordion on mobile) ── */}
-      <aside data-tour="pkg-types" style={isNarrow ? { flex: '1 1 100%', width: '100%' } : { flex: '1 1 230px', maxWidth: 300, minWidth: 220 }}>
-        {renderCategory('general')}
-        {railTypes.map((t) => renderCategory(t))}
+      <aside style={isNarrow ? { flex: '1 1 100%', width: '100%' } : { flex: '1 1 230px', maxWidth: 300, minWidth: 220 }}>
+        {/* data-tour wraps ONLY the event-type list (General + pulled-out types),
+            so the tour spotlight hugs it instead of the whole sidebar. */}
+        <div data-tour="pkg-types">
+          {renderCategory('general')}
+          {railTypes.map((t) => renderCategory(t))}
+        </div>
         {/* ── ADD-ONS entry ── Sits right under the last event type, styled like a
             category (no frame) with a neon left bar when it's the open view. A
             divider above sets it apart — add-ons aren't an event type. */}
