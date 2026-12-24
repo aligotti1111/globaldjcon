@@ -59,13 +59,13 @@ export function packagesTourSteps(djType: 'club' | 'mobile'): TourStep[] {
     },
     {
       target: 'pkg-remove',
-      title: 'Put a type back under General',
+      title: 'Put this event type back under General',
       body: 'The ✕ next to a pulled-out event type folds it back into General Events — its own packages go away and it uses the General pricing again.',
     },
     {
       target: 'pkg-addpackage',
       title: 'Add another package',
-      body: 'Offer more than one option for the selected list — a basic and a premium, say. Each package gets its own title, pricing and photos.',
+      body: 'DJs often make available different packages with different varieties of equipment. Each package gets its own title, pricing and photos.',
     },
     {
       target: 'pkg-custom',
