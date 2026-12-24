@@ -43,11 +43,6 @@ export function packagesTourSteps(djType: 'club' | 'mobile'): TourStep[] {
   }
   return [
     {
-      target: 'pkg-section',
-      title: 'Build the packages clients book',
-      body: 'This is where you create the packages a host picks from when they book you — title, what’s included, pricing and photos. A host sees each package exactly as you set it up here.',
-    },
-    {
       target: 'pkg-types',
       title: 'Your event-type lists',
       body: 'General Events is the default list that covers every event you take. Pull out specific types — weddings, bar/bat mitzvahs — to give each its own packages and prices.',
