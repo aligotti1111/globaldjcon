@@ -17,7 +17,7 @@
 // the matching walkthrough over the card.
 
 import { useEffect, useState } from 'react';
-import BookingRow, { ColumnHeaders } from '@/app/(main)/upcoming-bookings/BookingRow';
+import BookingRow from '@/app/(main)/upcoming-bookings/BookingRow';
 import type { UpcomingBooking, BookingPayment, BookingPlannerSummary } from '@/app/(main)/upcoming-bookings/page';
 import styles from '@/app/(main)/upcoming-bookings/upcomingBookings.module.css';
 
@@ -211,7 +211,6 @@ export default function SampleBooking({ djType, userId }: SampleBookingProps) {
         </span>
         <div style={{ pointerEvents: 'none', userSelect: 'none' }} aria-hidden="true">
           <div className={`${styles.monthList} ${isClub ? styles.monthListClub : ''}`}>
-            <ColumnHeaders djType={djType} />
             <div className={styles.monthItems}>
               <BookingRow
                 booking={booking}
@@ -230,6 +229,7 @@ export default function SampleBooking({ djType, userId }: SampleBookingProps) {
                 onPlannerChange={noop}
                 riderEnabled={isClub}
                 guestlistEnabled={isClub}
+                defaultOpen
               />
             </div>
           </div>
