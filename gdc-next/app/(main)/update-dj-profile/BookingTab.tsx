@@ -819,8 +819,6 @@ export default function BookingTab({
 
                 {activeCats.length > 0 && selectedEventTypes.length > 1 && (
                   <p className={styles.packageIntro}>
-                    <span className={styles.packageIntroHi}>General Events</span> is the default price list for all event
-                    types you accommodate.{' '}
                     <button
                       type="button"
                       onClick={() => globalThis.dispatchEvent(new CustomEvent('gdc:start-packages-tour', { detail: { djType } }))}
