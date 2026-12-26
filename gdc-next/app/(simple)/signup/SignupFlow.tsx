@@ -606,6 +606,8 @@ function DjForm({ onBack, onSwitchType, onSuccess, initialDjType, initialPlan = 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [djType, setDjType] = useState<DjType | null>(initialDjType ?? null);
+  // Toggles the "?" explainer next to the DJ-type selector.
+  const [typeHelpOpen, setTypeHelpOpen] = useState(false);
   const [name, setName] = useState('');
   // The slug shown in the URL input. Auto-derived from `name` until the user
   // either edits it directly or picks an alternative.
@@ -915,7 +917,40 @@ function DjForm({ onBack, onSwitchType, onSuccess, initialDjType, initialPlan = 
       </div>
 
       <div className={styles.formGroup}>
-        <label>Type</label>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          Type
+          <span style={{ position: 'relative', display: 'inline-flex' }}>
+            <button
+              type="button"
+              aria-label="What does DJ type do?"
+              aria-expanded={typeHelpOpen}
+              onClick={() => setTypeHelpOpen((v) => !v)}
+              style={{
+                width: 16, height: 16, borderRadius: '50%', border: '1px solid rgba(0,224,164,.6)',
+                background: 'transparent', color: 'var(--neon,#00e0a4)', fontSize: 11, fontWeight: 700,
+                lineHeight: 1, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              }}
+            >
+              ?
+            </button>
+            {typeHelpOpen && (
+              <span
+                role="tooltip"
+                style={{
+                  position: 'absolute', top: 'calc(100% + 8px)', left: 0, zIndex: 20, width: 260,
+                  background: '#101017', border: '1px solid rgba(0,224,164,.4)', borderRadius: 10,
+                  boxShadow: '0 12px 32px rgba(0,0,0,.5)', padding: '10px 12px',
+                  fontSize: '.78rem', lineHeight: 1.5, fontWeight: 400, letterSpacing: 0, textTransform: 'none',
+                  color: 'rgba(235,235,245,.85)',
+                }}
+              >
+                Your DJ type shapes your whole account. <b style={{ color: '#fff' }}>Mobile DJs</b> get
+                an event-type &amp; package based booking flow; <b style={{ color: '#fff' }}>Club/Bar DJs</b> get
+                an equipment &amp; rate based booking flow.
+              </span>
+            )}
+          </span>
+        </label>
         <div className={styles.typeBtnGroup}>
           <button
             type="button"
@@ -941,6 +976,9 @@ function DjForm({ onBack, onSwitchType, onSuccess, initialDjType, initialPlan = 
             Club / Bar DJ
           </button>
         </div>
+        <p style={{ margin: '8px 2px 0', fontSize: '.72rem', lineHeight: 1.45, color: 'var(--muted,#8a8aa0)' }}>
+          DJ Type is locked once your account is created. The whole booking flow is built around it.
+        </p>
       </div>
 
       <div className={styles.formGroup}>
