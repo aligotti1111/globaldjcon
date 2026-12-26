@@ -64,7 +64,7 @@ export function packagesTourSteps(djType: 'club' | 'mobile'): TourStep[] {
     },
     {
       target: 'pkg-custom',
-      title: 'Add custom pricing for a type',
+      title: 'Add custom pricing for an event type',
       body: 'Pick an event type here to give it its own pricing, separate from General Events — perfect when weddings cost more than a birthday party.',
     },
     {
