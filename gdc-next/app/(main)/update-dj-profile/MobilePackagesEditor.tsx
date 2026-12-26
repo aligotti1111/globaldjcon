@@ -493,8 +493,11 @@ export default function MobilePackagesEditor({
         >
           <span style={{ fontSize: '1rem', lineHeight: 1, flexShrink: 0, color: catOpen ? 'var(--neon)' : '#9a9ab0' }}>{catOpen ? '▾' : '▸'}</span>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{labelFor(cat)}</span>
-          {!catOpen && list.length > 0 && (
-            <span style={{ flexShrink: 0, fontFamily: "'Space Mono', monospace", fontSize: '.52rem', fontWeight: 700, letterSpacing: '.08em', color: 'var(--muted)' }}>{list.length} pkg{list.length === 1 ? '' : 's'}</span>
+          {/* Only show the count once there's more than one package. A single
+              package (incl. the default one auto-seeded for specialty types) shows
+              no badge, so a brand-new account doesn't read as "1 pkg" everywhere. */}
+          {!catOpen && list.length > 1 && (
+            <span style={{ flexShrink: 0, fontFamily: "'Space Mono', monospace", fontSize: '.52rem', fontWeight: 700, letterSpacing: '.08em', color: 'var(--muted)' }}>{list.length} pkgs</span>
           )}
         </button>
         {cat !== 'general' && (
