@@ -939,11 +939,22 @@ function DjForm({ onBack, onSwitchType, onSuccess, initialDjType, initialPlan = 
                 style={{
                   position: 'absolute', top: 'calc(100% + 8px)', left: 0, zIndex: 20, width: 260,
                   background: '#101017', border: '1px solid rgba(0,224,164,.4)', borderRadius: 10,
-                  boxShadow: '0 12px 32px rgba(0,0,0,.5)', padding: '10px 12px',
+                  boxShadow: '0 12px 32px rgba(0,0,0,.5)', padding: '10px 30px 12px 12px',
                   fontSize: '.78rem', lineHeight: 1.5, fontWeight: 400, letterSpacing: 0, textTransform: 'none',
                   color: 'rgba(235,235,245,.85)',
                 }}
               >
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); setTypeHelpOpen(false); }}
+                  aria-label="Close"
+                  style={{
+                    position: 'absolute', top: 6, right: 8, background: 'none', border: 'none',
+                    color: '#9aa0b4', fontSize: 16, lineHeight: 1, cursor: 'pointer', padding: 2,
+                  }}
+                >
+                  &times;
+                </button>
                 Your DJ type shapes the whole account. <b style={{ color: '#fff' }}>Mobile DJs</b> book
                 events via packages, while <b style={{ color: '#fff' }}>Club/Bar DJs</b> book with specific
                 equipment requirements and a choice of flat or hourly rate.
@@ -977,7 +988,7 @@ function DjForm({ onBack, onSwitchType, onSuccess, initialDjType, initialPlan = 
           </button>
         </div>
         <p style={{ margin: '8px 2px 0', fontSize: '.72rem', lineHeight: 1.45, color: 'var(--muted,#8a8aa0)' }}>
-          DJ Type is locked once your account is created. The whole booking flow is built around it.
+          DJ Type is locked once your account is created.
         </p>
       </div>
 
