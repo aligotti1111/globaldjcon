@@ -78,13 +78,14 @@ export function isSetupComplete(djType: string | null, f: Flags): boolean {
 // counted toward the "X steps away" number. That keeps the count accurate.
 export interface Step { label: string; done: boolean; optional?: boolean; }
 export function stepsFor(djType: string | null, f: Flags): Step[] {
+  // Mirror the in-app SetupChecklist / "Activate your booking engine" stepper:
+  // exactly 4 steps — Settings, Packages/Equipment, Contracts, Payments. Rider,
+  // Guest List and Planner are optional extras and are NOT part of activation.
   if (djType === 'club') {
     return [
       { label: 'Settings', done: false, optional: true },
       { label: 'Equipment & Rates', done: f.hasEquip },
       { label: 'Contracts', done: false, optional: true },
-      { label: 'DJ Rider', done: false, optional: true },
-      { label: 'Guest List', done: false, optional: true },
       { label: 'Payments', done: f.hasPayment },
     ];
   }
@@ -93,7 +94,6 @@ export function stepsFor(djType: string | null, f: Flags): Step[] {
     { label: 'Packages', done: f.hasPackage },
     { label: 'Contracts', done: false, optional: true },
     { label: 'Payments', done: f.hasPayment },
-    { label: 'Planner & Playlist', done: false, optional: true },
   ];
 }
 
