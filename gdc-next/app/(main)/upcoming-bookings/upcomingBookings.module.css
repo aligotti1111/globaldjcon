@@ -340,7 +340,7 @@
   border-radius: 12px;
   color: var(--muted);
 }
-.empty p { margin: 0 0 .5rem; }
+.empty p { margin: 0 auto .5rem; }
 .emptyHint { font-size: .85rem; max-width: 480px; margin: .5rem auto 0; }
 
 /* ── Month groups ───────────────────────────────────────────────────── */
