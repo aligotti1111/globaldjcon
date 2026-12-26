@@ -944,9 +944,9 @@ function DjForm({ onBack, onSwitchType, onSuccess, initialDjType, initialPlan = 
                   color: 'rgba(235,235,245,.85)',
                 }}
               >
-                Your DJ type shapes your whole account. <b style={{ color: '#fff' }}>Mobile DJs</b> get
-                an event-type &amp; package based booking flow; <b style={{ color: '#fff' }}>Club/Bar DJs</b> get
-                an equipment &amp; rate based booking flow.
+                Your DJ type shapes the whole account. <b style={{ color: '#fff' }}>Mobile DJs</b> book
+                events via packages, while <b style={{ color: '#fff' }}>Club/Bar DJs</b> book with specific
+                equipment requirements and a choice of flat or hourly rate.
               </span>
             )}
           </span>
