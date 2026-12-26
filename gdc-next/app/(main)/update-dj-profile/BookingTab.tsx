@@ -819,8 +819,9 @@ export default function BookingTab({
 
                 {activeCats.length > 0 && selectedEventTypes.length > 1 && (
                   <p className={styles.packageIntro}>
-                    <span className={styles.packageIntroHi}>General Events</span> is the default price list for all event
-                    types you accommodate.{' '}
+                    <span className={styles.packageIntroHi}>General Events</span> is the default list that covers all event
+                    types you accommodate. Pull out specific types — weddings, bar/bat mitzvahs — via
+                    &ldquo;Add Custom Pricing&rdquo; to give each its own packages and prices.{' '}
                     <button
                       type="button"
                       onClick={() => globalThis.dispatchEvent(new CustomEvent('gdc:start-packages-tour', { detail: { djType } }))}
@@ -828,7 +829,7 @@ export default function BookingTab({
                     >
                       Take a tour
                     </button>{' '}
-                    for further detail.
+                    to see how all features on this page work.
                   </p>
                 )}
 
