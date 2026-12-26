@@ -947,6 +947,14 @@ export default function UpcomingBookingsClient({
                 Approved booking requests show up here automatically. You can also add bookings
                 manually using the button above.
               </p>
+              {/* Not subscribed → point them to turn the booking engine on. */}
+              {!isPaid && (
+                <p className={styles.emptyHint} style={{ marginTop: '1rem' }}>
+                  <Link href="/subscribe" style={{ color: 'var(--neon,#00f5c4)', fontWeight: 700, textDecoration: 'none' }}>
+                    Subscribe to turn on your booking engine →
+                  </Link>
+                </p>
+              )}
             </>
           )}
         </div>
