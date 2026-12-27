@@ -1373,7 +1373,7 @@ export default function ProfileView({ data, effectiveSlug, isLoggedIn, isOwnProf
                   </div>
                 )}
                 <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--white,#f0f0f8)', marginBottom: 10 }}>
-                  Your booking calendar isn&apos;t live yet
+                  Your booking engine isn&apos;t live yet
                 </div>
                 <p style={{ color: 'var(--muted,#9a9aa4)', fontSize: '.95rem', lineHeight: 1.55, margin: '0 0 22px' }}>
                   {!setupComplete ? (
