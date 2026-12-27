@@ -246,15 +246,30 @@ export default function DjAssistant() {
   return (
     <>
       {!open && !folded && (
-        <button
-          className={`${styles.launcher} gdcMascotLauncher`}
-          onClick={() => setOpen(true)}
-          aria-label="Open assistant"
-          style={{ background: 'transparent', border: 'none', boxShadow: 'none', padding: 0, bottom: 44, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}
+        <div
+          style={{ position: 'fixed', right: 20, bottom: 24, zIndex: 1200, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7 }}
         >
-          <HelperMascot variant="assistant" size={launcherSize} title="Assistant" />
-          <span style={{ color: '#3b82f6', fontWeight: 700, fontSize: 13, letterSpacing: .2, textShadow: '0 0 8px rgba(59,130,246,.55)', fontFamily: 'inherit' }}>Assistant</span>
-        </button>
+          <button
+            className="gdcMascotLauncher"
+            onClick={() => setOpen(true)}
+            aria-label="Open assistant"
+            style={{ position: 'static', background: 'transparent', border: 'none', boxShadow: 'none', padding: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, cursor: 'pointer' }}
+          >
+            <HelperMascot variant="assistant" size={launcherSize} title="Assistant" />
+            <span style={{ color: '#3b82f6', fontWeight: 700, fontSize: 13, letterSpacing: .2, textShadow: '0 0 8px rgba(59,130,246,.55)', fontFamily: 'inherit' }}>Assistant</span>
+          </button>
+          {/* Clicking (or focusing) this field opens the full chat. It's a stand-in
+              for the real input inside the panel, so the DJ can start typing with
+              one click instead of hunting for the mascot. */}
+          <input
+            readOnly
+            placeholder="Ask me anything…"
+            aria-label="Open assistant chat"
+            onFocus={() => setOpen(true)}
+            onClick={() => setOpen(true)}
+            style={{ width: 170, maxWidth: 'calc(100vw - 40px)', padding: '9px 14px', borderRadius: 999, border: '1px solid rgba(59,130,246,.5)', background: '#0c0c11', color: '#cfe0ff', fontSize: 13, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'center', boxShadow: '0 8px 24px rgba(0,0,0,.45)' }}
+          />
+        </div>
       )}
 
       {!open && folded && (
