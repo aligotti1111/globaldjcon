@@ -480,7 +480,7 @@ export default function HostCodeSignup({
 
         {/* Kept mounted here too so "Resend code" (which re-sends the OTP) still
             has a fresh Turnstile token under Supabase's account-wide protection. */}
-        <Turnstile ref={turnstile} />
+        <Turnstile ref={turnstile} appearance="always" />
 
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '.75rem', fontSize: '.78rem' }}>
           <button
@@ -602,7 +602,7 @@ export default function HostCodeSignup({
       )}
 
       {/* Invisible bot check (Supabase account-wide protection). */}
-      <Turnstile ref={turnstile} />
+      <Turnstile ref={turnstile} appearance="always" />
 
       <button
         type="button"
