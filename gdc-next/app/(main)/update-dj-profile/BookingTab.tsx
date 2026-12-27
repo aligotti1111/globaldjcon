@@ -440,9 +440,9 @@ export default function BookingTab({
   }
   function setTax(v: number) { setLastChangedField('settings'); patch({ tax_pct: v } as unknown as Partial<BookingSettings>); }
 
-  // Require a signed contract for each booking — OFF by default. Stored as a
-  // preference (require_contract); not enforced yet.
-  const requireContract = !!(bookingSettings as { require_contract?: boolean }).require_contract;
+  // Require a signed contract for each booking — ON by default. Stored as a
+  // preference (require_contract); only off when explicitly turned off.
+  const requireContract = (bookingSettings as { require_contract?: boolean }).require_contract !== false;
   function setRequireContract(on: boolean) { setLastChangedField('settings'); patch({ require_contract: on } as unknown as Partial<BookingSettings>); }
   // Top-level wholesale rewrite of all packages (add/remove a row, or
   // commit a save from a single package card). No SavedHint tagging since
