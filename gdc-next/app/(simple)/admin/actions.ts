@@ -1891,19 +1891,19 @@ export async function listSiteSalesAction(): Promise<{ sales: SiteSaleRow[]; err
 // not two live sales for the SAME plan. "Plan" = the granted tier for a free
 // sale, or the interval (applies_to) for a percent sale. Returns true if
 // activating this would collide with an already-active sale.
+// Only ONE site-wide sale may be active at a time (any kind/plan). Returns true
+// if activating this one would collide with an already-active sale. The `sale`
+// shape is kept for call-site compatibility but no longer narrows the check.
 async function siteSalePlanConflict(
   admin: SupabaseClient,
-  sale: { kind: 'percent' | 'free'; applies_to?: 'monthly' | 'yearly' | 'both' | null; grant_tier?: number | null },
+  _sale: { kind: 'percent' | 'free'; applies_to?: 'monthly' | 'yearly' | 'both' | null; grant_tier?: number | null },
   excludeId?: string,
 ): Promise<boolean> {
-  let q = admin.from('site_sales').select('id').eq('active', true).eq('kind', sale.kind);
-  if (sale.kind === 'percent') q = q.eq('applies_to', sale.applies_to ?? 'both');
-  else q = q.eq('grant_tier', sale.grant_tier ?? 0);
-  const { data } = await q;
+  const { data } = await admin.from('site_sales').select('id').eq('active', true);
   return ((data as Array<{ id: string }>) || []).some((r) => r.id !== excludeId);
 }
 
-const SALE_CONFLICT_MSG = 'A live sale for that plan is already active. Deactivate it first — you can only run one active sale per plan.';
+const SALE_CONFLICT_MSG = 'Another site-wide sale is already active. Deactivate it first — only one sale can run at a time.';
 
 export async function createSiteSaleAction(input: {
   kind: 'percent' | 'free';
