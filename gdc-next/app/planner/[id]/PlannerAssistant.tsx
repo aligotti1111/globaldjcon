@@ -110,21 +110,33 @@ export default function PlannerAssistant({
 
   if (!open) {
     return (
-      <button
-        type="button"
-        className="gdcMascotLauncher"
-        onClick={() => setOpen(true)}
-        aria-label="Open the planner assistant"
-        style={{
-          position: 'fixed', right: 18, bottom: 40, zIndex: 4000,
-          display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1,
-          padding: 0, border: 'none', cursor: 'pointer',
-          background: 'transparent', boxShadow: 'none', fontFamily: 'inherit',
-        }}
-      >
-        <HelperMascot variant="planner" size={launcherSize} title="Planner helper" />
-        <span style={{ color: '#00e0a4', fontWeight: 700, fontSize: 13, letterSpacing: .2, textShadow: '0 0 8px rgba(0,224,164,.5)' }}>Planner</span>
-      </button>
+      <div style={{ position: 'fixed', right: 18, bottom: 22, zIndex: 4000, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7 }}>
+        <button
+          type="button"
+          className="gdcMascotLauncher"
+          onClick={() => setOpen(true)}
+          aria-label="Open the planner assistant"
+          style={{
+            position: 'static',
+            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1,
+            padding: 0, border: 'none', cursor: 'pointer',
+            background: 'transparent', boxShadow: 'none', fontFamily: 'inherit',
+          }}
+        >
+          <HelperMascot variant="planner" size={launcherSize} title="Planner helper" />
+          <span style={{ color: '#00e0a4', fontWeight: 700, fontSize: 13, letterSpacing: .2, textShadow: '0 0 8px rgba(0,224,164,.5)' }}>Planner</span>
+        </button>
+        {/* Clicking (or focusing) this field opens the full chat — a one-click
+            way in, same as the mascot. */}
+        <input
+          readOnly
+          placeholder="Ask about your planner…"
+          aria-label="Open the planner chat"
+          onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
+          style={{ width: 170, maxWidth: 'calc(100vw - 36px)', padding: '9px 14px', borderRadius: 999, border: '1px solid rgba(0,224,164,.5)', background: '#0e0e14', color: '#d6fff2', fontSize: 13, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'center', boxShadow: '0 8px 24px rgba(0,0,0,.45)' }}
+        />
+      </div>
     );
   }
 
