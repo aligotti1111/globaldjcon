@@ -17,6 +17,7 @@
 // onDirtyChange so the master button knows when to enable.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import styles from './updateDjProfile.module.css';
 import SectionBanner from './SectionBanner';
 import {
@@ -82,6 +83,7 @@ export default function ClubBookingTab({
   onActivationIncompleteChange, activeSection, onSaveSettings, settingsDirty,
   onPaymentsDirtyChange,
 }: Props) {
+  const router = useRouter();
   // Patch helper — preserves other fields in booking_settings
   function patch(p: Partial<BookingSettings>) {
     onChange({ ...bookingSettings, ...p });
@@ -427,6 +429,20 @@ export default function ClubBookingTab({
               }}
             >
               <strong>⚠ Pick an equipment option and rate to make booking live on your profile.</strong>
+              {/* When the DJ is on another tab, the equipment picker isn't on
+                  screen — give them a one-tap jump to the Equipment & Rates tab. */}
+              {activeSection && activeSection !== 'rates' && (
+                <>
+                  {' '}
+                  <button
+                    type="button"
+                    onClick={() => router.push('/booking-settings?section=rates')}
+                    style={{ background: 'none', border: 'none', padding: 0, color: 'var(--amber)', font: 'inherit', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: '2px', cursor: 'pointer' }}
+                  >
+                    Click here to add.
+                  </button>
+                </>
+              )}
             </div>
           )}
 
