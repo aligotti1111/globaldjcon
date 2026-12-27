@@ -539,11 +539,10 @@ export default function BookingSettingsClient({ initialProfile, hasBookingAccess
           background: 'transparent', border: 'none', borderRadius: 0, padding: 0, boxShadow: 'none',
         }}
       >
-          {/* Take-a-tour launcher — only on the Packages (mobile) / Rates (club)
-              tab, where the layout differs most by account type. Fires the
-              packages tour; SiteTour (mounted in Header) runs the matching
-              club-vs-mobile walkthrough over the real controls. */}
-          {((djType === 'club' && secTab === 'rates') || (isMobile && secTab === 'packages')) && (
+          {/* Take-a-tour launcher — only on the mobile Packages tab. (Club/bar
+              rates has no tour.) Fires the packages tour; SiteTour (mounted in
+              Header) runs the walkthrough over the real controls. */}
+          {(isMobile && secTab === 'packages') && (
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>
               <button
                 type="button"
