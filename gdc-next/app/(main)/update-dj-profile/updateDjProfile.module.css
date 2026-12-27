@@ -2273,10 +2273,11 @@
 }
 .rateFieldLabel {
   display: block;
-  font-family: 'Space Mono', monospace;
-  font-size: .6rem;
-  letter-spacing: .07em;
-  text-transform: uppercase;
+  font-family: var(--body, inherit);
+  font-size: .72rem;
+  letter-spacing: .01em;
+  text-transform: none;
+  font-weight: 600;
   color: var(--white, #f0f0f8);
   margin-bottom: .3rem;
 }
