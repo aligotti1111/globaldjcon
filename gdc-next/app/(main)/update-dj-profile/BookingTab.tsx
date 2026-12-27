@@ -600,7 +600,7 @@ export default function BookingTab({
                   <div className={styles.settingLabelWrap}>
                     <div className={styles.settingLabel}>Require a signed contract for each booking?</div>
                     <div className={styles.settingHint}>
-                      When on, you plan to send a contract for every booking before the event.
+                      When on, you plan to send a contract for each booking. Can still be skipped at your discretion.
                     </div>
                   </div>
                   <button
