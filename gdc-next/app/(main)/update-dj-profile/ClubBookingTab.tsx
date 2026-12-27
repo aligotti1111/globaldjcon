@@ -621,17 +621,21 @@ export default function ClubBookingTab({
                         set stays in storage and reappears when you switch back. */}
                     {/* Points the DJ from the rate-type card they picked down to
                         the box where they type the actual flat / hourly amount.
-                        On desktop the arrow + rate field sit in a 3-column grid
-                        that mirrors the rate-type cards above, so they land
-                        directly under the card the DJ selected (flat → col 1,
-                        hourly → col 2). On mobile the grid collapses and they
-                        stack centered as before. */}
+                        On desktop this row mirrors the rate-type cards exactly —
+                        three equal flex slots (flat / hourly / offers) with the
+                        arrow + rate box living in the SAME slot as the selected
+                        card, so it lands directly under it. The arrow is centered
+                        over the box. On mobile only the active slot shows and it
+                        stacks centered as before. */}
                     {ratesDraft.global_rate_type !== 'offers' && (
                       <div className={styles.rateFlow}>
-                        <div
-                          className={styles.rateFlowCol}
-                          style={{ gridColumn: ratesDraft.global_rate_type === 'hourly' ? 2 : 1 }}
-                        >
+                        {[0, 1, 2].map((slot) => {
+                          const sel = ratesDraft.global_rate_type === 'hourly' ? 1 : 0;
+                          if (slot !== sel) {
+                            return <div key={slot} className={styles.rateSlotSpacer} aria-hidden="true" />;
+                          }
+                          return (
+                        <div key={slot} className={styles.rateSlot}>
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, margin: '2px 0 10px' }}>
                             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--neon,#00e0a4)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                               <line x1="12" y1="4" x2="12" y2="18" />
@@ -710,6 +714,8 @@ export default function ClubBookingTab({
                       );
                     })()}
                         </div>
+                          );
+                        })}
                       </div>
                     )}
 
