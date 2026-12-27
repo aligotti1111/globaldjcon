@@ -2277,7 +2277,7 @@
   font-size: .6rem;
   letter-spacing: .07em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--white, #f0f0f8);
   margin-bottom: .3rem;
 }
 .rateSelect {
