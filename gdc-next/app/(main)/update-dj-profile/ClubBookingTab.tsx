@@ -436,7 +436,14 @@ export default function ClubBookingTab({
                   {' '}
                   <button
                     type="button"
-                    onClick={() => router.push('/booking-settings?section=rates')}
+                    onClick={() => {
+                      // Fire an event the Booking Settings page listens for and
+                      // switches tabs on. (Don't push a URL — the tab bar changes
+                      // tabs via state without touching the query string, so a
+                      // repeat ?section=rates push is a no-op and goes nowhere.)
+                      window.dispatchEvent(new CustomEvent('gdc:goto-booking-section', { detail: { section: 'rates' } }));
+                      router.push('/booking-settings?section=rates');
+                    }}
                     style={{ background: 'none', border: 'none', padding: 0, color: 'var(--amber)', font: 'inherit', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: '2px', cursor: 'pointer' }}
                   >
                     Click here to add.
