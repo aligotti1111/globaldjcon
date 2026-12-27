@@ -107,6 +107,20 @@ export default function BookingSettingsClient({ initialProfile, hasBookingAccess
     } catch { /* no-op */ }
   }, [searchParams]);
 
+  // In-page section jumps (e.g. the "Click here to add" link in the activation
+  // banner). A URL push can't do this reliably once a tab has been opened by
+  // URL, because later tab switches change state without touching the query —
+  // so a repeat ?section= push is a no-op. This event always switches the tab.
+  useEffect(() => {
+    const onGoto = (e: Event) => {
+      const section = (e as CustomEvent).detail?.section as SecTab | undefined;
+      const VALID: SecTab[] = ['settings', 'packages', 'discounts', 'payments', 'contracts', 'planners', 'rates', 'rider', 'guests', 'receipts'];
+      if (section && VALID.includes(section)) setSecTab(section);
+    };
+    window.addEventListener('gdc:goto-booking-section', onGoto);
+    return () => window.removeEventListener('gdc:goto-booking-section', onGoto);
+  }, []);
+
   // Onboarding: mark a tab "viewed" for the setup checklist as soon as it's
   // opened (fires on mount for the initial tab, then on every switch).
   useEffect(() => {
