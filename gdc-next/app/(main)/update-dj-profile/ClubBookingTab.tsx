@@ -656,7 +656,7 @@ export default function ClubBookingTab({
                           {equipFull && (
                             <>
                               <RateInput
-                                label={`Rate with Sound System & Decks/Controller${hourlySuffix}`}
+                                label={`Rate with you providing Sound System & Decks/Controller${hourlySuffix}`}
                                 symbol={currentCurrency.symbol}
                                 perHour={isHourly}
                                 showError={showRateError}
@@ -664,7 +664,7 @@ export default function ClubBookingTab({
                                 onChange={(v) => setRateField(fSys as keyof RatesDraft, v)}
                               />
                               <RateInput
-                                label={`Rate with Decks/Controller only${hourlySuffix}`}
+                                label={`Rate with you providing Decks/Controller only${hourlySuffix}`}
                                 symbol={currentCurrency.symbol}
                                 perHour={isHourly}
                                 showError={showRateError}
@@ -684,7 +684,7 @@ export default function ClubBookingTab({
                           {equipDecks && (
                             <>
                               <RateInput
-                                label={`Rate with Decks/Controller only${hourlySuffix}`}
+                                label={`Rate with you providing Decks/Controller only${hourlySuffix}`}
                                 symbol={currentCurrency.symbol}
                                 perHour={isHourly}
                                 showError={showRateError}
