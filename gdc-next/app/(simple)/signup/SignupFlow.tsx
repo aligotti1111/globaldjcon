@@ -1107,7 +1107,6 @@ function DjForm({ onBack, onSwitchType, onSuccess, initialDjType, initialPlan = 
           const dsel = TIERS[plan as 1 | 2 | 3 | 4];
           const base = billing === 'monthly' ? dsel.monthlyPrice : dsel.yearlyPrice;
           const per = billing === 'monthly' ? '/mo' : '/yr';
-          const strike: React.CSSProperties = { textDecoration: 'line-through', opacity: .5, marginRight: 6, fontWeight: 400 };
 
           // Free-months offer: a typed comp code, OR a live site-wide FREE sale
           // whose granted plan is the one selected. A typed code wins if present.
@@ -1125,14 +1124,21 @@ function DjForm({ onBack, onSwitchType, onSuccess, initialDjType, initialPlan = 
           }
 
           // Percent-off: the bigger of a typed discount code (matching interval)
-          // and any live percent sale (matching interval).
+          // and any live percent sale (matching interval). Track the WINNING
+          // discount's scope too, so we can say whether it's just the first
+          // month / first year or a forever discount (applies_to 'both').
           let pct = 0;
+          let pctAppliesTo: 'monthly' | 'yearly' | 'both' = billing;
           if (promoInfo?.type === 'discount' && promoInfo.percentOff && (promoInfo.appliesTo === 'both' || promoInfo.appliesTo === billing)) {
             pct = promoInfo.percentOff;
+            pctAppliesTo = promoInfo.appliesTo ?? billing;
           }
           for (const s of salePercents) {
-            if ((s.appliesTo === 'both' || s.appliesTo === billing) && s.percentOff > pct) pct = s.percentOff;
+            if ((s.appliesTo === 'both' || s.appliesTo === billing) && s.percentOff > pct) { pct = s.percentOff; pctAppliesTo = s.appliesTo; }
           }
+          // 'both' = discount recurs every period → "forever". Otherwise it only
+          // hits the first billing period of the chosen interval.
+          const pctScope = pctAppliesTo === 'both' ? 'forever' : billing === 'monthly' ? 'first month' : 'first year';
 
           let node: React.ReactNode;
           if (freeTier != null && freeMonths > 0) {
@@ -1148,9 +1154,8 @@ function DjForm({ onBack, onSwitchType, onSuccess, initialDjType, initialPlan = 
             const disc = base * (1 - pct / 100);
             node = (
               <span style={{ fontWeight: 700 }}>
-                <span style={strike}>${base.toFixed(2)}</span>
                 <span style={{ color: 'var(--neon,#00e0a4)' }}>${disc.toFixed(2)}{per}</span>
-                <span style={{ color: '#8a8a9e', fontWeight: 400, marginLeft: 6 }}>({pct}% off)</span>
+                <span style={{ color: '#8a8a9e', fontWeight: 400, marginLeft: 6 }}>({pct}% off, {pctScope})</span>
               </span>
             );
           } else {
