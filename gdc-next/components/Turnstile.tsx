@@ -107,8 +107,11 @@ function loadScript(): Promise<void> {
   return window.__gdcTurnstileScript;
 }
 
-export const Turnstile = forwardRef<TurnstileHandle, { className?: string }>(
-  function Turnstile({ className }, ref) {
+export const Turnstile = forwardRef<
+  TurnstileHandle,
+  { className?: string; appearance?: 'always' | 'execute' | 'interaction-only' }
+>(
+  function Turnstile({ className, appearance = 'interaction-only' }, ref) {
     const boxRef = useRef<HTMLDivElement>(null);
     const widgetId = useRef<string | null>(null);
     const token = useRef<string>('');
@@ -124,7 +127,7 @@ export const Turnstile = forwardRef<TurnstileHandle, { className?: string }>(
         try {
           widgetId.current = window.turnstile.render(boxRef.current, {
             sitekey: SITE_KEY,
-            appearance: 'interaction-only',
+            appearance,
             retry: 'auto',
             callback: (t) => { token.current = t; },
             'expired-callback': () => { token.current = ''; },
