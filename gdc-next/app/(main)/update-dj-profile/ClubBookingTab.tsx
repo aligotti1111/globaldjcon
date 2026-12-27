@@ -620,16 +620,25 @@ export default function ClubBookingTab({
                         type swaps which set of fields is shown — the dormant
                         set stays in storage and reappears when you switch back. */}
                     {/* Points the DJ from the rate-type card they picked down to
-                        the box where they type the actual flat / hourly amount. */}
+                        the box where they type the actual flat / hourly amount.
+                        On desktop the arrow + rate field sit in a 3-column grid
+                        that mirrors the rate-type cards above, so they land
+                        directly under the card the DJ selected (flat → col 1,
+                        hourly → col 2). On mobile the grid collapses and they
+                        stack centered as before. */}
                     {ratesDraft.global_rate_type !== 'offers' && (
-                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, margin: '2px 0 10px' }}>
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--neon,#00e0a4)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <line x1="12" y1="4" x2="12" y2="18" />
-                          <polyline points="6 12 12 18 18 12" />
-                        </svg>
-                      </div>
-                    )}
-                    {ratesDraft.global_rate_type !== 'offers' && (() => {
+                      <div className={styles.rateFlow}>
+                        <div
+                          className={styles.rateFlowCol}
+                          style={{ gridColumn: ratesDraft.global_rate_type === 'hourly' ? 2 : 1 }}
+                        >
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, margin: '2px 0 10px' }}>
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--neon,#00e0a4)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <line x1="12" y1="4" x2="12" y2="18" />
+                              <polyline points="6 12 12 18 18 12" />
+                            </svg>
+                          </div>
+                    {(() => {
                       const isHourly = ratesDraft.global_rate_type === 'hourly';
                       const fSys = isHourly ? 'rate_hourly_with_system' : 'rate_with_system';
                       const fDecks = isHourly ? 'rate_hourly_with_decks' : 'rate_with_decks';
@@ -700,6 +709,9 @@ export default function ClubBookingTab({
                         </>
                       );
                     })()}
+                        </div>
+                      </div>
+                    )}
 
                     {/* Save row — manual save button + status. Disabled when
                         nothing's dirty so the user knows they're up to date. */}
