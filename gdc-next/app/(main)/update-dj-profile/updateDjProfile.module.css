@@ -2255,9 +2255,9 @@
 .rateSlot {
   flex: 1 1 150px;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  /* Children stretch to the slot width and center their own content (arrow via
+     its flex, box via justify-content, label via text-align), so the arrow and
+     the box share the exact same center — the slot's center, under the card. */
 }
 /* Empty placeholder slots keep the active slot in the selected card's column on
    desktop; on mobile they collapse so the active slot centers on its own. */
