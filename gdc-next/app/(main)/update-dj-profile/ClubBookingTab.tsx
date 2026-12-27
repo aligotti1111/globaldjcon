@@ -558,7 +558,7 @@ export default function ClubBookingTab({
                       <div
                         role="radiogroup"
                         aria-label="Rate type"
-                        style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}
+                        style={{ display: 'flex', flexWrap: 'wrap', gap: 10, width: '100%' }}
                       >
                         {([
                           { t: 'flat' as const, title: 'Flat Rate', desc: 'One set price per booking.' },
