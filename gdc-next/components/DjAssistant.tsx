@@ -115,6 +115,13 @@ export default function DjAssistant() {
   // Once the chat has been opened, closing it with the X (or minimize) folds it
   // into a small reopenable chat bar instead of reverting to the mascot.
   const [folded, setFolded] = useState(false);
+  // On phones, start in the small folded bar rather than the full-size mascot —
+  // the character takes up too much of a narrow screen. Desktop keeps the mascot.
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches) {
+      setFolded(true);
+    }
+  }, []);
   const launcherSize = useMascotLauncherSize(112, 76);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
