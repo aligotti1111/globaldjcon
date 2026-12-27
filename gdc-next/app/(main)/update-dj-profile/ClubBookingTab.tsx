@@ -463,8 +463,8 @@ export default function ClubBookingTab({
               />
               <div className={styles.sectionBody}>
                 <p className={styles.bodyHint}>
-                  What equipment do you bring to gigs? Pick one — your rates
-                  below are tied to this selection.
+                  Equipment you require or can provide? Select one and rate
+                  fields will display.
                 </p>
 
                 <div className={styles.equipOptions}>
