@@ -414,7 +414,6 @@ export default function BookingSettingsClient({ initialProfile, hasBookingAccess
 
       <div className={styles.header}>
         <h1>Booking Settings</h1>
-        <p>Manage how clients book you — packages, contracts, payments and more.</p>
       </div>
 
       {!emailConfirmed && (
