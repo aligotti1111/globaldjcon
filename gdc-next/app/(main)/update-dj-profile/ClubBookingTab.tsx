@@ -426,7 +426,7 @@ export default function ClubBookingTab({
                 lineHeight: 1.5,
               }}
             >
-              <strong>⚠ Pick an equipment option below to make booking live on your profile.</strong>
+              <strong>⚠ Pick an equipment option and rate to make booking live on your profile.</strong>
             </div>
           )}
 
