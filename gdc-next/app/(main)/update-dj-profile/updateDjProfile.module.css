@@ -2242,6 +2242,20 @@
 .rateFieldGroup {
   margin-bottom: .85rem;
 }
+/* Arrow + rate field flow. On mobile it's a plain block (field stays centered).
+   On desktop it becomes a 3-column grid mirroring the rate-type cards above, so
+   the arrow + box land under the selected card (flat → col 1, hourly → col 2). */
+.rateFlowCol {
+  min-width: 0;
+}
+@media (min-width: 680px) {
+  .rateFlow {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    column-gap: 10px;
+    align-items: start;
+  }
+}
 .rateFieldLabel {
   display: block;
   font-family: 'Space Mono', monospace;
