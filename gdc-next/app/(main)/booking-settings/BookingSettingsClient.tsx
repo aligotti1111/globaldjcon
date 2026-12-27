@@ -306,9 +306,12 @@ export default function BookingSettingsClient({ initialProfile, hasBookingAccess
   }
 
   const isPageDirty = hasDirtyPackages || hasDirtyClubRates;
-  // Warn on leave when there are draft edits OR when club booking is on but
-  // no equipment is picked (booking won't be publicly live in that state).
-  const needsLeaveWarn = isPageDirty || clubBookingActivationIncomplete || settingsDirty || hasDirtyPayments || hasDirtyReceipts;
+  // Warn on leave ONLY when there are actual unsaved draft edits. (Activation-
+  // incomplete — club booking on but no equipment picked — is a persistent
+  // setup state, NOT an unsaved change, so it must not arm this guard: doing so
+  // popped "Leave without saving?" on every navigation even when nothing was
+  // edited. The activation banner already nudges them to finish setup.)
+  const needsLeaveWarn = isPageDirty || settingsDirty || hasDirtyPayments || hasDirtyReceipts;
 
   const { setDirty: setGlobalDirty } = useUnsavedChanges();
 
