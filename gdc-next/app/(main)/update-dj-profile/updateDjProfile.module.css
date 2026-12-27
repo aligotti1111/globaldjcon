@@ -2242,18 +2242,33 @@
 .rateFieldGroup {
   margin-bottom: .85rem;
 }
-/* Arrow + rate field flow. On mobile it's a plain block (field stays centered).
-   On desktop it becomes a 3-column grid mirroring the rate-type cards above, so
-   the arrow + box land under the selected card (flat → col 1, hourly → col 2). */
-.rateFlowCol {
+/* Arrow + rate field flow. Mirrors the rate-type cards row above (same flex:
+   three equal 150px slots with a 10px gap) so the active slot lines up exactly
+   under the selected card. The arrow + box are centered within their slot, so
+   the arrow sits directly over the box. On mobile only the active slot renders
+   and it fills the width, staying centered. */
+.rateFlow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.rateSlot {
+  flex: 1 1 150px;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+/* Empty placeholder slots keep the active slot in the selected card's column on
+   desktop; on mobile they collapse so the active slot centers on its own. */
+.rateSlotSpacer {
+  display: none;
 }
 @media (min-width: 680px) {
-  .rateFlow {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    column-gap: 10px;
-    align-items: start;
+  .rateSlotSpacer {
+    display: block;
+    flex: 1 1 150px;
+    min-width: 0;
   }
 }
 .rateFieldLabel {
