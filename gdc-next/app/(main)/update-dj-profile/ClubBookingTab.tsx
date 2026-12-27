@@ -903,7 +903,7 @@ export default function ClubBookingTab({
                   <div className={styles.settingLabelWrap}>
                     <div className={styles.settingLabel}>Require deposit?</div>
                     <div className={styles.settingHint}>
-                      Percentage of the total added to the contract as a deposit due on signing.
+                      Percentage of the total required as a deposit upon approval of booking request.
                     </div>
                   </div>
                   <select
