@@ -248,6 +248,12 @@ export default function BookingSettingsClient({ initialProfile, hasBookingAccess
         // Let the setup checklist re-check its data steps (packages / equipment)
         // right after this save, instead of waiting for a full reload.
         try { window.dispatchEvent(new Event('gdc-setup-progress')); } catch { /* no-op */ }
+        // The DJ's public profile is server-rendered and sits in Next's router
+        // cache; this save wrote straight to the DB (not through a server
+        // action), so that cache is stale. Invalidate it so navigating to the
+        // profile shows the now-live booking engine immediately — no hard
+        // refresh needed.
+        try { router.refresh(); } catch { /* no-op */ }
       } catch {
         setAutosaveStatus('error');
       }
@@ -300,6 +306,9 @@ export default function BookingSettingsClient({ initialProfile, hasBookingAccess
       setAutosaveStatus('saved');
       setTimeout(() => setAutosaveStatus('idle'), 4000);
       try { window.dispatchEvent(new Event('gdc-setup-progress')); } catch { /* no-op */ }
+      // Invalidate the cached server-rendered profile so it reflects this save
+      // on the next navigation without a manual refresh (see autosave above).
+      try { router.refresh(); } catch { /* no-op */ }
     } catch {
       setAutosaveStatus('error');
     }
