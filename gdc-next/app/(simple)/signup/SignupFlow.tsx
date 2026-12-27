@@ -630,16 +630,26 @@ function DjForm({ onBack, onSwitchType, onSuccess, initialDjType, initialPlan = 
   const [promoInfo, setPromoInfo] = useState<
     { type: 'comp' | 'discount'; percentOff?: number; appliesTo?: 'monthly' | 'yearly' | 'both'; months?: number; tier?: number; tierLabel?: string; description?: string } | null
   >(null);
+  // Why an entered code was rejected, so we can tell the person instead of
+  // silently ignoring it (expired, hit its usage limit, switched off, or typo'd).
+  const [promoError, setPromoError] = useState<string | null>(null);
   async function previewPromo() {
     const c = promoCode.trim().toUpperCase();
-    if (!c) { setPromoInfo(null); return; }
+    if (!c) { setPromoInfo(null); setPromoError(null); return; }
     try {
       const res = await fetch('/api/promo-preview', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: c }),
       });
       const d = await res.json();
-      setPromoInfo(d.ok ? d : null);
-    } catch { setPromoInfo(null); }
+      if (d.ok) { setPromoInfo(d); setPromoError(null); return; }
+      setPromoInfo(null);
+      setPromoError(
+        d.reason === 'expired' ? 'This code has expired, so it can’t be applied.'
+        : d.reason === 'limit' ? 'This code has reached its usage limit and can no longer be used.'
+        : d.reason === 'inactive' ? 'This code is no longer active.'
+        : 'That code isn’t valid. Double-check it and try again.'
+      );
+    } catch { setPromoInfo(null); setPromoError(null); }
   }
   // Live site-wide sales (no code needed). The price line below folds these in
   // so a running sale — e.g. "first month free" — shows on signup exactly like
@@ -1165,7 +1175,7 @@ function DjForm({ onBack, onSwitchType, onSuccess, initialDjType, initialPlan = 
             <input
               id="dj-promo"
               value={promoCode}
-              onChange={(e) => { setPromoCode(e.target.value.toUpperCase()); setPromoInfo(null); }}
+              onChange={(e) => { setPromoCode(e.target.value.toUpperCase()); setPromoInfo(null); setPromoError(null); }}
               onBlur={previewPromo}
               placeholder="Enter code"
               style={{ textTransform: 'uppercase', flex: 1, minWidth: 0 }}
@@ -1179,12 +1189,14 @@ function DjForm({ onBack, onSwitchType, onSuccess, initialDjType, initialPlan = 
               Apply
             </button>
           </div>
-          <p style={{ fontSize: '.8rem', color: promoInfo ? 'var(--neon,#00e0a4)' : '#8a8a9e', margin: '.35rem 0 0' }}>
-            {promoInfo?.type === 'comp'
-              ? `✓ ${promoInfo.description ?? 'Free access'} — applied after signup.`
-              : promoInfo?.type === 'discount'
-                ? `✓ ${promoInfo.percentOff}% off — the price above updates for the plans it covers.`
-                : 'We’ll apply it right after you create your account.'}
+          <p style={{ fontSize: '.8rem', color: promoError ? '#ff6b6b' : promoInfo ? 'var(--neon,#00e0a4)' : '#8a8a9e', margin: '.35rem 0 0' }}>
+            {promoError
+              ? promoError
+              : promoInfo?.type === 'comp'
+                ? `✓ ${promoInfo.description ?? 'Free access'} — applied after signup.`
+                : promoInfo?.type === 'discount'
+                  ? `✓ ${promoInfo.percentOff}% off — the price above updates for the plans it covers.`
+                  : 'We’ll apply it right after you create your account.'}
           </p>
         </div>
       )}
