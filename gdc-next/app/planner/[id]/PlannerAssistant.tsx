@@ -45,6 +45,13 @@ export default function PlannerAssistant({
   // After the first open, the X folds the chat into a reopenable bar instead
   // of reverting to the mascot character.
   const [folded, setFolded] = useState(false);
+  // On phones, start in the small folded bar rather than the full-size mascot —
+  // the character takes up too much of a narrow screen. Desktop keeps the mascot.
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches) {
+      setFolded(true);
+    }
+  }, []);
   const launcherSize = useMascotLauncherSize(112, 76);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
