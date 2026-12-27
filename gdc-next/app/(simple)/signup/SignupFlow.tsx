@@ -1209,7 +1209,7 @@ function DjForm({ onBack, onSwitchType, onSuccess, initialDjType, initialPlan = 
       />
 
       {/* Invisible bot check (Supabase account-wide protection). */}
-      <Turnstile ref={turnstile} />
+      <Turnstile ref={turnstile} appearance="always" />
 
       <button type="submit" className={styles.submitBtn} disabled={submitting}>
         {submitting ? 'Creating Account...' : 'Create DJ Account'}
@@ -1599,7 +1599,7 @@ function VenueForm({ onBack, onSwitchType, onSuccess }: {
       </div>
 
       {/* Invisible bot check (Supabase account-wide protection). */}
-      <Turnstile ref={turnstile} />
+      <Turnstile ref={turnstile} appearance="always" />
 
       <button type="submit" className={styles.submitBtn} disabled={submitting}>
         {submitting ? 'Creating Account...' : 'Create Venue Account'}
