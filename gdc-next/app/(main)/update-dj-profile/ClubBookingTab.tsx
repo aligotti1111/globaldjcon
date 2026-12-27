@@ -427,9 +427,6 @@ export default function ClubBookingTab({
               }}
             >
               <strong>⚠ Pick an equipment option below to make booking live on your profile.</strong>
-              <span style={{ display: 'block', marginTop: '.25rem', color: 'rgba(255,255,255,.7)', fontSize: '.78rem' }}>
-                Booking is enabled, but visitors won't see a Book button until you choose how you handle equipment.
-              </span>
             </div>
           )}
 
