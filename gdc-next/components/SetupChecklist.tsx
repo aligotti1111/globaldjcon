@@ -39,12 +39,13 @@ const MOBILE_STEPS: StepDef[] = [
   { id: 'contracts', label: 'Contracts', kind: 'data' },
   { id: 'payments', label: 'Payments', kind: 'data' },
 ];
+// DJ Rider and Guest List are NOT activation steps — they're optional extras in
+// Booking Settings. The activation stepper is Settings → Equipment & Rates →
+// Contracts → Payments (4 steps), matching mobile and the activation emails.
 const CLUB_STEPS: StepDef[] = [
   { id: 'settings', label: 'Settings', kind: 'viewed' },
   { id: 'rates', label: 'Equipment & Rates', kind: 'data' },
   { id: 'contracts', label: 'Contracts', kind: 'data' },
-  { id: 'rider', label: 'DJ Rider', kind: 'viewed' },
-  { id: 'guests', label: 'Guest List', kind: 'viewed' },
   { id: 'payments', label: 'Payments', kind: 'data' },
 ];
 
