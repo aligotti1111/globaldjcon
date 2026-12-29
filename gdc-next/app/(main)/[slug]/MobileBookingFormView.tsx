@@ -29,6 +29,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@/components/AuthProvider';
 import { isFullName, normalizeName, FULL_NAME_ERROR } from '@/lib/fullName';
+import { sanitizeRichHtml } from '@/lib/sanitizeBio';
 import styles from './mobileBookingForm.module.css';
 import { currencySymbol } from '@/lib/constants';
 import {
@@ -70,17 +71,11 @@ import {
 // from another website — background highlights, colors, fonts, alignment, and
 // stray class/id hooks — so the add-on reads in our own styling, not the source
 // site's. Keeps the tags (p/ul/li/b/…), drops only the presentational attrs.
-function stripPastedStyling(html: string): string {
-  return (html || '')
-    .replace(/\s(?:style|class|id|bgcolor|color|align|face|width|height|dir|lang)\s*=\s*"[^"]*"/gi, '')
-    .replace(/\s(?:style|class|id|bgcolor|color|align|face|width|height|dir|lang)\s*=\s*'[^']*'/gi, '')
-    // Drop <font>/<span> wrappers that only carried styling (tag kept-safe forms
-    // are harmless, but <font> is pure presentation).
-    .replace(/<\/?font[^>]*>/gi, '');
-}
-
 function AddonDetails({ html }: { html: string }) {
-  const clean = stripPastedStyling(html);
+  // Allowlist-sanitize (not just strip attributes): this add-on HTML is
+  // authored by the DJ and rendered on their PUBLIC profile, where a host or
+  // anonymous visitor sees it — so it must be XSS-safe, not merely de-styled.
+  const clean = sanitizeRichHtml(html);
   const ref = useRef<HTMLSpanElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [overflows, setOverflows] = useState(false);
@@ -2340,7 +2335,7 @@ export default function MobileBookingForm({
                 className={styles.photoLightboxDetails}
                 // Details come from the DJ's profile editor — trusted source.
                 // eslint-disable-next-line react/no-danger
-                dangerouslySetInnerHTML={{ __html: photoLightboxUrl.details }}
+                dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(photoLightboxUrl.details) }}
               />
             )}
             <button
@@ -2647,7 +2642,7 @@ function PackagesSection({
                       // numbered list, gdj-check-list). Details come from the
                       // DJ's profile editor — trusted source. Render as HTML.
                       // eslint-disable-next-line react/no-danger
-                      <div dangerouslySetInnerHTML={{ __html: details }} />
+                      <div dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(details) }} />
                     ) : (
                       <div className={styles.packageDetailsEmpty}>
                         Details available on request
