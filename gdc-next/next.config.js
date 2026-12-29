@@ -69,7 +69,7 @@ module.exports = {
       },
       // The embeddable widget: same core CSP, but framable anywhere.
       {
-        source: '/embed-calendar:path*',
+        source: '/embed-calendar',
         headers: [
           { key: 'Content-Security-Policy', value: CSP_CORE },
         ],
