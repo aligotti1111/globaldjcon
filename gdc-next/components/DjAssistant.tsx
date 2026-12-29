@@ -123,21 +123,6 @@ export default function DjAssistant() {
     }
   }, []);
   const launcherSize = useMascotLauncherSize(112, 76);
-  // Hide the floating launcher while any modal dialog is open, so the mascot /
-  // bar can't sit on top of a modal's action buttons (e.g. "Add Booking") — a
-  // real problem on phones where the modal fills the screen. We watch the DOM
-  // for [role="dialog"] / [aria-modal]; the assistant's OWN panel only exists
-  // when `open` is true, and we only hide the launcher (shown when !open), so
-  // its own panel never hides it.
-  const [modalOpen, setModalOpen] = useState(false);
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const check = () => setModalOpen(!!document.querySelector('[role="dialog"], [aria-modal="true"]'));
-    check();
-    const mo = new MutationObserver(check);
-    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['role', 'aria-modal'] });
-    return () => mo.disconnect();
-  }, []);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState<Msg[]>(loadSaved);
@@ -260,7 +245,7 @@ export default function DjAssistant() {
 
   return (
     <>
-      {!open && !folded && !modalOpen && (
+      {!open && !folded && (
         <div
           style={{ position: 'fixed', right: 20, bottom: 24, zIndex: 1200, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7 }}
         >
@@ -287,15 +272,17 @@ export default function DjAssistant() {
         </div>
       )}
 
-      {!open && folded && !modalOpen && (
+      {!open && folded && (
+        // Docked against the right "wall" like Spotify's mini-player — a thin
+        // tab tucked to the edge that you pull out (tap) to open the chat, so it
+        // sits clear of on-screen action buttons instead of over them.
         <button
           onClick={() => setOpen(true)}
           aria-label="Open assistant chat"
-          style={{ position: 'fixed', right: 20, bottom: 20, zIndex: 1200, display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px 8px 10px', borderRadius: 100, border: '1px solid rgba(59,130,246,.5)', background: '#0c0c11', color: '#cfe0ff', cursor: 'pointer', boxShadow: '0 8px 24px rgba(0,0,0,.45)', fontFamily: 'inherit' }}
+          style={{ position: 'fixed', right: 0, bottom: '32%', zIndex: 1200, display: 'flex', alignItems: 'center', gap: 4, padding: '9px 6px 9px 10px', borderTopLeftRadius: 100, borderBottomLeftRadius: 100, borderTopRightRadius: 0, borderBottomRightRadius: 0, border: '1px solid rgba(59,130,246,.5)', borderRight: 'none', background: '#0c0c11', color: '#cfe0ff', cursor: 'pointer', boxShadow: '-4px 6px 20px rgba(0,0,0,.5)', fontFamily: 'inherit' }}
         >
-          <HelperMascot variant="assistant" size={26} title="Assistant" />
-          <span style={{ fontWeight: 700, fontSize: 13 }}>Assistant</span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" style={{ marginLeft: 1 }}><polyline points="18 15 12 9 6 15" /></svg>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
+          <HelperMascot variant="assistant" size={28} title="Assistant" />
         </button>
       )}
 
