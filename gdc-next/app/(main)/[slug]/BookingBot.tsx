@@ -281,14 +281,16 @@ export default function BookingBot({ slug, djName }: { slug: string; djName: str
       )}
 
       {!open && folded && (
+        // Docked against the right "wall" like Spotify's mini-player — a thin
+        // tab tucked to the edge that you pull out (tap) to open the chat, so it
+        // sits clear of on-screen action buttons instead of over them.
         <button
           onClick={() => setOpen(true)}
           aria-label="Open booking chat"
-          style={{ position: 'fixed', right: 20, bottom: 20, zIndex: 1200, display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px 8px 10px', borderRadius: 100, border: '1px solid rgba(139,108,255,.5)', background: '#0c0c11', color: '#e4dcff', cursor: 'pointer', boxShadow: '0 8px 24px rgba(0,0,0,.45)', fontFamily: 'inherit' }}
+          style={{ position: 'fixed', right: 0, bottom: '32%', zIndex: 1200, display: 'flex', alignItems: 'center', gap: 4, padding: '9px 6px 9px 10px', borderTopLeftRadius: 100, borderBottomLeftRadius: 100, borderTopRightRadius: 0, borderBottomRightRadius: 0, border: '1px solid rgba(139,108,255,.5)', borderRight: 'none', background: '#0c0c11', color: '#e4dcff', cursor: 'pointer', boxShadow: '-4px 6px 20px rgba(0,0,0,.5)', fontFamily: 'inherit' }}
         >
-          <HelperMascot variant="booking" size={26} title="Booking helper" />
-          <span style={{ fontWeight: 700, fontSize: 13 }}>Booking</span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8b6cff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" style={{ marginLeft: 1 }}><polyline points="18 15 12 9 6 15" /></svg>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#8b6cff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
+          <HelperMascot variant="booking" size={28} title="Booking helper" />
         </button>
       )}
 
