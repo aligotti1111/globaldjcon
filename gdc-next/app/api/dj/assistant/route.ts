@@ -329,10 +329,36 @@ async function handlePost(req: Request) {
   // Active sale / promo codes — read from the DJ's own booking_settings so
   // "do I have an active sale?" is answered from real data, not a guess.
   let discountLine = '';
+  // Whether the booking engine is actually LIVE — subscription/comp is necessary
+  // but NOT sufficient; the DJ must also finish setup (equipment+rates for a
+  // club, a package for a mobile DJ). Without this the assistant was telling DJs
+  // "it's active" just because they had a plan, which is wrong.
+  let bookingLine = '';
   try {
     const { data: bsRow } = await admin
       .from('users').select('booking_settings').eq('id', djId).maybeSingle();
     const bs = parseBookingSettings((bsRow as { booking_settings?: unknown } | null)?.booking_settings);
+
+    // Booking-live status.
+    const bsObj = bs as Record<string, unknown> | null;
+    const equipPicked = !!(bsObj && (bsObj.equip_full || bsObj.equip_decks || bsObj.equip_none));
+    const packs = (bsObj?.mob_packages as Record<string, unknown[]> | undefined) || {};
+    const hasPackage = Object.values(packs).some(
+      (arr) => Array.isArray(arr) && arr.some((p) => !!p && !!(p as { title?: unknown }).title && String((p as { title?: unknown }).title).trim()),
+    );
+    const setupComplete = djType === 'club' ? equipPicked : djType === 'mobile' ? hasPackage : (equipPicked || hasPackage);
+    const hasAccess = canBook(profile as AccessFields);
+    const needWhat = djType === 'club'
+      ? 'pick an equipment option and set rates in Booking Settings → Equipment & Rates'
+      : 'add at least one package in Booking Settings → Packages';
+    if (hasAccess && setupComplete) {
+      bookingLine = `\n\nBOOKING ENGINE STATUS: LIVE — the DJ is subscribed/comped AND has finished the required setup, so hosts can find them and request a booking. If they ask "is my booking engine active/live?", answer YES. (One caveat: requests are only accepted once their account email is confirmed — if they say a booking won't go through, have them verify their email.)`;
+    } else if (hasAccess) {
+      bookingLine = `\n\nBOOKING ENGINE STATUS: NOT LIVE YET — the DJ is subscribed/comped BUT has NOT finished setup: they still need to ${needWhat}. Booking is NOT live on their public profile and hosts cannot request a booking yet. IMPORTANT: if they ask "is my booking engine active/live?", the answer is NO — do NOT say it's active just because they have a plan; a subscription is not the same as being live. Tell them exactly what's left to finish.`;
+    } else {
+      bookingLine = `\n\nBOOKING ENGINE STATUS: NOT LIVE — there's no active subscription or complimentary access, so the booking engine is off. They turn it on by subscribing at /subscribe, then finishing setup (${needWhat}).`;
+    }
+
     const sale = bs?.sale || null;
     const codeCount = Array.isArray(bs?.promo_codes) ? bs!.promo_codes!.length : 0;
     if (isSaleActive(sale, tz)) {
@@ -346,7 +372,7 @@ async function handlePost(req: Request) {
     }
   } catch { /* best-effort — omit if settings can't be read */ }
 
-  const system = buildSystemPrompt(snapshot.djName) + '\n\n' + formatSnapshot(snapshot) + planLine + contractLine + subLine + profileLine + discountLine + rolePerm;
+  const system = buildSystemPrompt(snapshot.djName) + '\n\n' + formatSnapshot(snapshot) + planLine + contractLine + subLine + profileLine + bookingLine + discountLine + rolePerm;
 
   // ── Call Anthropic (no SDK dependency — plain REST) ──
   try {
