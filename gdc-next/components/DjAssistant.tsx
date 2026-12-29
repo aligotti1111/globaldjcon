@@ -123,6 +123,21 @@ export default function DjAssistant() {
     }
   }, []);
   const launcherSize = useMascotLauncherSize(112, 76);
+  // Hide the floating launcher while any modal dialog is open, so the mascot /
+  // bar can't sit on top of a modal's action buttons (e.g. "Add Booking") — a
+  // real problem on phones where the modal fills the screen. We watch the DOM
+  // for [role="dialog"] / [aria-modal]; the assistant's OWN panel only exists
+  // when `open` is true, and we only hide the launcher (shown when !open), so
+  // its own panel never hides it.
+  const [modalOpen, setModalOpen] = useState(false);
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const check = () => setModalOpen(!!document.querySelector('[role="dialog"], [aria-modal="true"]'));
+    check();
+    const mo = new MutationObserver(check);
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['role', 'aria-modal'] });
+    return () => mo.disconnect();
+  }, []);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState<Msg[]>(loadSaved);
@@ -245,7 +260,7 @@ export default function DjAssistant() {
 
   return (
     <>
-      {!open && !folded && (
+      {!open && !folded && !modalOpen && (
         <div
           style={{ position: 'fixed', right: 20, bottom: 24, zIndex: 1200, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7 }}
         >
@@ -272,7 +287,7 @@ export default function DjAssistant() {
         </div>
       )}
 
-      {!open && folded && (
+      {!open && folded && !modalOpen && (
         <button
           onClick={() => setOpen(true)}
           aria-label="Open assistant chat"
