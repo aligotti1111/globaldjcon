@@ -89,21 +89,24 @@ export default function PlannerAssistant({
 
   if (!open && folded) {
     return (
+      // Docked against the right "wall" like Spotify's mini-player — a thin
+      // tab tucked to the edge that you pull out (tap) to open the chat, so it
+      // sits clear of on-screen action buttons instead of over them.
       <button
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Open the planner chat"
         style={{
-          position: 'fixed', right: 18, bottom: 18, zIndex: 4000,
-          display: 'flex', alignItems: 'center', gap: 8,
-          padding: '8px 14px 8px 10px', borderRadius: 100, cursor: 'pointer',
-          border: '1px solid rgba(0,224,164,.5)', background: '#0e0e14', color: '#d6fff2',
-          boxShadow: '0 8px 24px rgba(0,0,0,.45)', fontFamily: 'inherit',
+          position: 'fixed', right: 0, bottom: '32%', zIndex: 4000,
+          display: 'flex', alignItems: 'center', gap: 4,
+          padding: '9px 6px 9px 10px', cursor: 'pointer',
+          borderTopLeftRadius: 100, borderBottomLeftRadius: 100, borderTopRightRadius: 0, borderBottomRightRadius: 0,
+          border: '1px solid rgba(0,224,164,.5)', borderRight: 'none', background: '#0e0e14', color: '#d6fff2',
+          boxShadow: '-4px 6px 20px rgba(0,0,0,.5)', fontFamily: 'inherit',
         }}
       >
-        <HelperMascot variant="planner" size={26} title="Planner helper" />
-        <span style={{ fontWeight: 700, fontSize: 13 }}>Planner</span>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#00e0a4" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" style={{ marginLeft: 1 }}><polyline points="18 15 12 9 6 15" /></svg>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#00e0a4" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
+        <HelperMascot variant="planner" size={28} title="Planner helper" />
       </button>
     );
   }
