@@ -61,6 +61,7 @@ import { isFullName, normalizeName } from '@/lib/fullName';
 // Shared with /api/account/contact-email — account settings had no check at
 // all, which let a host claim a DJ's address. One rule, two callers.
 import { contactEmailConflict } from '@/lib/contactEmail';
+import { sanitizeRichHtml } from '@/lib/sanitizeBio';
 
 export const runtime = 'nodejs';
 export const maxDuration = 15;
@@ -512,8 +513,14 @@ export async function POST(req: Request) {
       (packageIndex != null && packageIndex >= 0 ? generalPkgs[packageIndex] : undefined) || {};
     const pkgTitleResolved =
       (selectedPkg?.title?.trim() || pkgFallback.title?.trim()) || null;
-    const pkgDetailsResolved =
-      (selectedPkg?.details || pkgFallback.details) || null;
+    // Snapshot the package's rich-text details onto the booking, but run the
+    // allowlist sanitizer first. This HTML is authored by the DJ and later
+    // rendered (dangerouslySetInnerHTML) in host-facing surfaces — booking
+    // cards, emails, invoices — so a different user sees it. Sanitizing here,
+    // at the authoritative snapshot, means every host-facing read of this
+    // booking's details is XSS-safe regardless of the render site.
+    const pkgDetailsRaw = (selectedPkg?.details || pkgFallback.details) || null;
+    const pkgDetailsResolved = pkgDetailsRaw ? sanitizeRichHtml(pkgDetailsRaw) : null;
     const pkgMainPhoto = selectedPkg?.photo || pkgFallback.photo || null;
 
     // The DJ's per-date price nudge (signed %, 0 when unset). Applied via the
