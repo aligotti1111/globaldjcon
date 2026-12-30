@@ -28,6 +28,7 @@ import AssistantSection from './AssistantSection';
 import BookingBotSection from './BookingBotSection';
 import { SlugInput } from '@/app/(simple)/signup/SlugInput';
 import { generateVenueAlternatives } from '@/app/(simple)/signup/helpers';
+import { DeleteAccountBlock } from '@/app/(main)/update-dj-profile/AccountChangeBlocks';
 
 interface ProfileInit {
   id: string;
@@ -1033,6 +1034,15 @@ export default function AccountSettingsClient({
       {/* Profile Booking Assistant — the booker-facing bot. Premium Pro feature;
           the section shows an upsell for lower tiers. DJ owners only. */}
       {isDj && !isTeammate && <BookingBotSection />}
+
+      {/* Self-service delete for HOST / VENUE accounts — same 90-day soft-delete
+          flow DJs get (password + type DELETE, reactivate-on-login). Teammates
+          keep their own simpler delete below. */}
+      {(isHost || isVenue) && (
+        <div className={styles.card}>
+          <DeleteAccountBlock />
+        </div>
+      )}
 
       {/* Delete account — teammates only. A staff login has no standalone value,
           and deleting it frees the email for a real account later. */}
