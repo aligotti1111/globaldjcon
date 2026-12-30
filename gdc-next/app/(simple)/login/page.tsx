@@ -80,6 +80,8 @@ function LoginForm() {
   const [step, setStep] = useState<Step>('identify');
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Flashed briefly when a deleted account is reactivated on login.
+  const [reactivated, setReactivated] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   // Seconds until "Resend" becomes available again. Stops someone spamming
@@ -195,6 +197,13 @@ function LoginForm() {
         setError('This account was deleted and can no longer be restored.');
         setSubmitting(false);
         return;
+      }
+      if (j?.reactivated) {
+        // Reactivated (either by logging in within the grace window, or an
+        // admin reactivated them earlier). Flash the welcome-back message,
+        // then continue into the app.
+        setReactivated(true);
+        await new Promise((r) => setTimeout(r, 2200));
       }
     } catch { /* non-blocking — proceed to the app */ }
     const isAdminUser = (emailUsed || '').toLowerCase() === ADMIN_EMAIL;
@@ -365,6 +374,19 @@ function LoginForm() {
         {/* Shown right after a user deletes their own account (redirected here
             logged-out). Reassures them it worked + that logging back in within
             90 days restores it. */}
+        {reactivated && (
+          <div
+            style={{
+              margin: '0 0 1rem', padding: '.85rem 1rem', borderRadius: 8,
+              border: '1px solid rgba(0,224,164,.5)', background: 'rgba(0,224,164,.12)',
+              color: '#d6fff2', fontSize: '.82rem', lineHeight: 1.5, textAlign: 'center',
+            }}
+          >
+            <strong style={{ color: 'var(--neon, #00e0a4)' }}>Your account has been reactivated!</strong><br />
+            Welcome back — taking you in…
+          </div>
+        )}
+
         {searchParams.get('deleted') === '1' && (
           <div
             style={{
