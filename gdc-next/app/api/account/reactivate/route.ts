@@ -12,8 +12,9 @@
 //     banner shows exactly once (the email was already sent by the admin
 //     action).
 //
-// If the 90-day window has elapsed we do NOT revive — we sign the session out
-// and report `expired`.
+// IMPORTANT: the CORE clear (deletion_requested_at + disabled) never references
+// the newer `reactivated_notice` column, so reactivation works even if that
+// migration hasn't been applied yet. The notice flag is handled best-effort.
 
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
@@ -55,11 +56,13 @@ export async function POST() {
   }
 
   const admin = createAdminClient();
+  // Read only always-present columns here so this never fails on a DB that
+  // hasn't applied the reactivated_notice migration.
   const { data: row } = await admin
     .from('users')
-    .select('deletion_requested_at, reactivated_notice, name')
+    .select('deletion_requested_at, name')
     .eq('id', user.id)
-    .maybeSingle<{ deletion_requested_at: string | null; reactivated_notice: boolean | null; name: string | null }>();
+    .maybeSingle<{ deletion_requested_at: string | null; name: string | null }>();
 
   const stamp = row?.deletion_requested_at;
 
@@ -74,25 +77,36 @@ export async function POST() {
       return NextResponse.json({ ok: true, reactivated: false, expired: true });
     }
 
+    // CORE clear — never references reactivated_notice, so it can't fail on a
+    // pre-migration DB.
     const { error } = await admin
       .from('users')
-      .update({ deletion_requested_at: null, disabled: false, reactivated_notice: false } as unknown as never)
+      .update({ deletion_requested_at: null, disabled: false } as unknown as never)
       .eq('id', user.id);
     if (error) {
       return NextResponse.json({ ok: false, error: 'reactivate-failed' }, { status: 500 });
     }
+    // Best-effort: clear any pending admin notice (ignore if the column is absent).
+    try { await admin.from('users').update({ reactivated_notice: false } as unknown as never).eq('id', user.id); } catch { /* column may not exist yet */ }
+
     await sendReactivatedEmail(user.email || null, row?.name ?? null);
     return NextResponse.json({ ok: true, reactivated: true });
   }
 
   // ── Case 2: admin already reactivated — show the one-time notice ──
-  if (row?.reactivated_notice) {
-    await admin
+  // This path depends on the reactivated_notice column; if it's missing, the
+  // read throws and we simply skip the banner (no error to the user).
+  try {
+    const { data: noticeRow, error: noticeErr } = await admin
       .from('users')
-      .update({ reactivated_notice: false } as unknown as never)
-      .eq('id', user.id);
-    return NextResponse.json({ ok: true, reactivated: true });
-  }
+      .select('reactivated_notice')
+      .eq('id', user.id)
+      .maybeSingle<{ reactivated_notice: boolean | null }>();
+    if (!noticeErr && noticeRow?.reactivated_notice) {
+      await admin.from('users').update({ reactivated_notice: false } as unknown as never).eq('id', user.id);
+      return NextResponse.json({ ok: true, reactivated: true });
+    }
+  } catch { /* column may not exist yet — no notice to show */ }
 
   // Not pending deletion and no pending notice — nothing to do.
   return NextResponse.json({ ok: true, reactivated: false });
