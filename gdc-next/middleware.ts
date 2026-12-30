@@ -7,11 +7,40 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 const GRACE_DAYS = 90;
 
+// Send the "your account has been reactivated" email directly via Resend's REST
+// API (no SDK import — keeps the edge middleware lean).
+async function sendReactivatedEmail(to: string | null, name: string | null) {
+  const key = process.env.RESEND_API_KEY;
+  if (!key || !to) return;
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://globaldjconnect.com';
+  const safeName = (name || '').replace(/[<>&]/g, '');
+  const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#111">
+    <h2 style="margin:0 0 12px">Global DJ Connect</h2>
+    <p>Hi${safeName ? ` ${safeName}` : ''},</p>
+    <p>Good news — your Global DJ Connect account has been <strong>reactivated</strong>. Your profile is back online and everything is right where you left it.</p>
+    <p>You can sign in any time at <a href="${siteUrl}/login">${siteUrl.replace(/^https?:\/\//, '')}/login</a>.</p>
+    <p>Welcome back!</p>
+  </div>`;
+  try {
+    await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: 'Global DJ Connect <info@globaldjconnect.com>',
+        to,
+        subject: 'Your Global DJ Connect account has been reactivated',
+        html,
+      }),
+    });
+  } catch { /* best-effort */ }
+}
+
 // Reliable server-side reactivation: when a signed-in user whose account is in
 // the 90-day self-deletion window loads any authenticated page, clear the
-// deletion flags here. This is a backstop to the login-page reactivate call —
-// it runs server-side with the service role, so it can't be aborted by a client
-// redirect race and doesn't depend on RLS. Best-effort; never blocks the page.
+// deletion flags here AND send the reactivation email. This runs server-side
+// with the service role, so it can't be aborted by a client redirect race and
+// doesn't depend on RLS — making it the single, dependable place that both
+// un-deletes the account and notifies the user. Best-effort; never blocks.
 async function reactivateIfFlagged(userId: string) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -20,17 +49,20 @@ async function reactivateIfFlagged(userId: string) {
     const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
     const { data } = await admin
       .from('users')
-      .select('deletion_requested_at')
+      .select('deletion_requested_at, name, email')
       .eq('id', userId)
-      .maybeSingle<{ deletion_requested_at: string | null }>();
+      .maybeSingle<{ deletion_requested_at: string | null; name: string | null; email: string | null }>();
     const stamp = data?.deletion_requested_at;
     if (!stamp) return;
     const elapsedDays = (Date.now() - new Date(stamp).getTime()) / (1000 * 60 * 60 * 24);
     if (isNaN(elapsedDays) || elapsedDays >= GRACE_DAYS) return; // expired → leave for purge
-    await admin
+    const { error } = await admin
       .from('users')
       .update({ deletion_requested_at: null, disabled: false } as unknown as never)
       .eq('id', userId);
+    // Only email if WE just performed the clear (error-free). The update is on a
+    // still-flagged row, so this fires exactly once per reactivation.
+    if (!error) await sendReactivatedEmail(data?.email ?? null, data?.name ?? null);
   } catch { /* best-effort — never block the request */ }
 }
 
@@ -88,10 +120,12 @@ export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
   const isProtected = protectedPaths.some(p => path.startsWith(p));
 
-  // A signed-in user on an authenticated page → reactivate if they were in the
-  // self-deletion window. Scoped to protected paths so it's not a DB hit on
-  // every asset/marketing request.
-  if (user && isProtected) {
+  // A signed-in user loading ANY page (not an API call) → reactivate if they
+  // were in the self-deletion window. Runs wherever they land after login
+  // (home, directory, settings…), not just protected pages, so a deleted
+  // account comes back on the very first authenticated page view. The check is
+  // a primary-key lookup and only writes when actually flagged.
+  if (user && !path.startsWith('/api')) {
     await reactivateIfFlagged(user.id);
   }
 
