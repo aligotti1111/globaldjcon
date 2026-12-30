@@ -107,9 +107,11 @@ export default function UsersTab({ role, users, emailMap, lastLoginMap, disabled
     try {
       const result = await reactivateUserAction(u.id);
       if (result.success) {
-        // Clear the deleted flag + disabled state in the parent's caches.
+        // Clear the deleted flag + disabled state in the parent's caches,
+        // then collapse the expanded editor.
         onUpdate({ ...u, deletion_requested_at: null } as AdminUserRow);
         onToggleDisabled(u.id, false);
+        setExpandedId(null);
       } else {
         alert('✗ ' + (result.error || 'Reactivate failed'));
       }
@@ -299,27 +301,16 @@ export default function UsersTab({ role, users, emailMap, lastLoginMap, disabled
                     Verify
                   </button>
                 )}
-                {isDeleted ? (
-                  <button
-                    type="button"
-                    onClick={() => reactivate(u)}
-                    className={`${styles.btn} ${styles.btnOutline} ${styles.btnSmall}`}
-                    style={{ borderColor: 'var(--neon, #00e0a4)', color: 'var(--neon, #00e0a4)' }}
-                  >
-                    Reactivate
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => toggleDisabled(u)}
-                    className={`${styles.btn} ${styles.btnOutline} ${styles.btnSmall}`}
-                    style={disabledMap[u.id]
-                      ? { borderColor: 'var(--neon, #00e0a4)', color: 'var(--neon, #00e0a4)' }
-                      : { borderColor: '#ff8b8b', color: '#ff8b8b' }}
-                  >
-                    {disabledMap[u.id] ? 'Enable' : 'Disable'}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => toggleDisabled(u)}
+                  className={`${styles.btn} ${styles.btnOutline} ${styles.btnSmall}`}
+                  style={disabledMap[u.id]
+                    ? { borderColor: 'var(--neon, #00e0a4)', color: 'var(--neon, #00e0a4)' }
+                    : { borderColor: '#ff8b8b', color: '#ff8b8b' }}
+                >
+                  {disabledMap[u.id] ? 'Enable' : 'Disable'}
+                </button>
                 </div>
               </div>
               {expanded && (
@@ -327,6 +318,8 @@ export default function UsersTab({ role, users, emailMap, lastLoginMap, disabled
                   inline
                   user={u}
                   email={email}
+                  showReactivate={isDeleted}
+                  onReactivate={() => reactivate(u)}
                   onClose={() => setExpandedId(null)}
                   onSaved={(savedUser, newEmail) => {
                     onUpdate(savedUser);
