@@ -362,6 +362,22 @@ function LoginForm() {
           <p className={styles.tagline}>Directory &amp; Booking</p>
         </div>
 
+        {/* Shown right after a user deletes their own account (redirected here
+            logged-out). Reassures them it worked + that logging back in within
+            90 days restores it. */}
+        {searchParams.get('deleted') === '1' && (
+          <div
+            style={{
+              margin: '0 0 1rem', padding: '.85rem 1rem', borderRadius: 8,
+              border: '1px solid rgba(0,224,164,.4)', background: 'rgba(0,224,164,.08)',
+              color: '#d6fff2', fontSize: '.82rem', lineHeight: 1.5, textAlign: 'center',
+            }}
+          >
+            <strong style={{ color: 'var(--neon, #00e0a4)' }}>Your account has been deleted.</strong><br />
+            You’ve been signed out. Change your mind? Log back in within 90 days with this email and your account will be restored.
+          </div>
+        )}
+
         <div className={styles.tabs}>
           <button className={`${styles.tab} ${styles.active}`} type="button">
             Login
