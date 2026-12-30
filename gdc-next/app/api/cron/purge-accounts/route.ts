@@ -39,6 +39,7 @@ export async function GET(req: Request) {
     .select('id')
     .not('deletion_requested_at', 'is', null)
     .lt('deletion_requested_at', cutoff)
+    .order('deletion_requested_at', { ascending: true })
     .limit(BATCH);
 
   if (error) {
@@ -61,6 +62,9 @@ export async function GET(req: Request) {
     //    survives (the row is re-found next run — a harmless idempotent retry).
     const { error: delErr } = await admin.from('users').delete().eq('id', id);
     if (delErr) {
+      // A foreign key kept the row. Scrub the PII in place AND clear the
+      // deletion flag so this stuck row isn't re-scanned every day forever
+      // (which would starve the batch). It stays disabled + anonymized.
       await admin
         .from('users')
         .update({
@@ -69,6 +73,7 @@ export async function GET(req: Request) {
           contact_email: null,
           zip: null,
           disabled: true,
+          deletion_requested_at: null,
         } as unknown as never)
         .eq('id', id);
       anonymized++;
