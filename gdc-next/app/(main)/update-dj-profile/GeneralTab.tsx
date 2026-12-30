@@ -33,7 +33,7 @@ import { SlugInput } from '@/app/(simple)/signup/SlugInput';
 import { generateDjAlternatives } from '@/app/(simple)/signup/helpers';
 import ProfileQrCode from './ProfileQrCode';
 import AddressField from './AddressField';
-import { NameChangeBlock, EmailChangeBlock, SlugChangeGate, PasswordChangeBlock } from './AccountChangeBlocks';
+import { NameChangeBlock, EmailChangeBlock, SlugChangeGate, PasswordChangeBlock, DeleteAccountBlock } from './AccountChangeBlocks';
 
 // The account-settings page is laid out like Booking Settings: a top tab bar
 // swaps between sections. GeneralTab renders the first four; Team + Your
@@ -489,6 +489,10 @@ export default function GeneralTab({ state, onChange, activeTab, djType, email, 
           <ProfileQrCode slug={state.slug} djName={state.name} profileId={userId} locked={!isPaid} />
         </div>
       </div>
+
+      {/* Self-service account deletion (90-day soft delete, reactivate-on-login).
+          Lives at the bottom of the Account tab as a danger zone. */}
+      <DeleteAccountBlock />
       </div>{/* end ACCOUNT tab */}
 
       {/* ── EVENT TYPES tab ── mobile party types (mobile) or genres (club) */}
