@@ -572,9 +572,10 @@ export function DeleteAccountBlock() {
         return;
       }
       // Soft-deleted + signed out server-side. Show the confirmation, then send
-      // them to the home page (their session is already gone).
+      // them to the logged-out login screen, which shows a matching "account
+      // deleted" banner (their session is already gone).
       setDone(true);
-      setTimeout(() => { window.location.href = '/'; }, 2600);
+      setTimeout(() => { window.location.href = '/login?deleted=1'; }, 2600);
     } catch (err) {
       setFeedback({ msg: err instanceof Error ? err.message : 'Could not delete your account.', ok: false });
       setBusy(false);
