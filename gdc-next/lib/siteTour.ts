@@ -50,7 +50,7 @@ export function packagesTourSteps(djType: 'club' | 'mobile'): TourStep[] {
     {
       target: 'pkg-addons',
       title: 'Add-ons & extras',
-      body: 'Optional extras a client can tack onto any package when they book — uplighting, a photo booth, extra hours. Set them once here and every package can offer them.',
+      body: 'Optional extras a client can tack onto any package when they book — uplighting, a photo booth, and more. Set them once here and every package can offer them.',
     },
     {
       target: 'pkg-remove',
