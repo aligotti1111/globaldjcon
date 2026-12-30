@@ -22,6 +22,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient, resolveUserEmail } from '@/lib/supabase/admin';
+import { getActingContext } from '@/lib/acting';
 import { Resend } from 'resend';
 import { FROM } from '@/lib/emails/constants';
 import { emailTemplate } from '@/lib/emails/layout';
@@ -35,18 +36,38 @@ async function notifyTeammatesOfOwnerDeletion(ownerId: string, ownerName: string
   // an untyped client for those reads/writes.
   const db = admin as unknown as SupabaseClient;
 
-  // Active + pending team members under this owner that have a real account.
+  // Active team members under this owner that have a real account.
   const { data: members } = await db
     .from('team_members')
     .select('member_id, status')
-    .eq('owner_id', ownerId);
+    .eq('owner_id', ownerId)
+    .eq('status', 'active');
 
-  const memberIds = Array.from(new Set(
+  const activeIds = Array.from(new Set(
     ((members as { member_id: string | null }[] | null) || [])
       .map((m) => m.member_id)
       .filter((id): id is string => !!id),
   ));
-  if (memberIds.length === 0) return;
+
+  // Only DEDICATED teammate accounts get deleted + banned. If a pre-existing
+  // DJ/host/venue/admin account happened to hold a seat, we just drop the
+  // membership below — we never ban or purge their own account.
+  let memberIds: string[] = [];
+  if (activeIds.length > 0) {
+    const { data: roleRows } = await admin
+      .from('users')
+      .select('id, role')
+      .in('id', activeIds);
+    memberIds = ((roleRows as { id: string; role: string | null }[] | null) || [])
+      .filter((r) => r.role === 'teammate')
+      .map((r) => r.id);
+  }
+
+  if (memberIds.length === 0) {
+    // Nothing to delete, but still clear the seats so they don't dangle.
+    try { await db.from('team_members').delete().eq('owner_id', ownerId); } catch (e) { console.error('[deleteMyAccount] team_members cleanup', e); }
+    return;
+  }
 
   const resendKey = process.env.RESEND_API_KEY;
   const resend = resendKey ? new Resend(resendKey) : null;
@@ -137,16 +158,29 @@ export async function deleteMyAccountAction(input: {
 
   const admin = createAdminClient();
 
-  // Step 3: block on UPCOMING, non-cancelled bookings — on either side (the
+  // Step 2b: OWNER-ONLY. A server action is a public endpoint, so the UI gate
+  // (teammates never see the button) isn't enough — a team member could POST
+  // here directly. Refuse if the caller is acting as a team seat; only the
+  // account owner may delete the account.
+  const acting = await getActingContext(user.id);
+  if (acting.isMember) {
+    return { success: false, error: 'Only the account owner can delete the account.', blocker: 'unknown' };
+  }
+
+  // Step 3: block on UPCOMING, still-live bookings — on either side (the
   // user may be the DJ or the host). "Upcoming" = event_date today or later.
   // Soft-deleted booking rows (deleted_at) don't count.
   const todayStr = new Date().toISOString().slice(0, 10); // YYYY-MM-DD (UTC)
+  // Block on anything future that ISN'T a dead booking. The status vocabulary
+  // is mixed across the codebase (cancelled/declined/denied all mean "dead"),
+  // so we exclude those by name and block on everything else — the safe
+  // direction for this guard (better to over-block than let a live gig slip).
   const { data: upcoming, error: bookErr } = await admin
     .from('bookings')
     .select('id, dj_id, requester_id, status, event_date, deleted_at')
     .or(`dj_id.eq.${user.id},requester_id.eq.${user.id}`)
     .is('deleted_at', null)
-    .neq('status', 'cancelled')
+    .not('status', 'in', '("cancelled","canceled","declined","denied")')
     .gte('event_date', todayStr)
     .limit(1);
   if (bookErr) {
@@ -162,11 +196,16 @@ export async function deleteMyAccountAction(input: {
 
   // Step 4: block on an active PAID subscription. A comped/free account has
   // nothing to cancel, so it doesn't block.
-  const { data: acct } = await admin
+  const { data: acct, error: acctErr } = await admin
     .from('users')
     .select('sub_tier, sub_status, name')
     .eq('id', user.id)
     .maybeSingle<{ sub_tier: number | null; sub_status: string | null; name: string | null }>();
+  // Fail CLOSED: if we can't read the account, don't risk deleting one with a
+  // live paid subscription that would keep billing.
+  if (acctErr || !acct) {
+    return { success: false, error: 'Could not verify your subscription. Please try again.', blocker: 'unknown' };
+  }
   const subActive =
     (acct?.sub_status === 'active' || acct?.sub_status === 'grace') &&
     Number(acct?.sub_tier ?? 0) > 0;
