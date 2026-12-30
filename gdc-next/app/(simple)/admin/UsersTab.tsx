@@ -7,7 +7,7 @@
 
 import { useState, useMemo } from 'react';
 import styles from './admin.module.css';
-import { setUserDisabledAction, updateUserAction } from './actions';
+import { setUserDisabledAction, updateUserAction, reactivateUserAction } from './actions';
 import type { AdminUserRow } from './page';
 import EditUserModal from './EditUserModal';
 
@@ -34,10 +34,19 @@ export default function UsersTab({ role, users, emailMap, lastLoginMap, disabled
   const [search, setSearch] = useState('');
   // Which row is expanded for inline editing (null = all collapsed).
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  // "Deleted only" filter — show just accounts the user self-deleted.
+  const [deletedOnly, setDeletedOnly] = useState(false);
+
+  const deletedCount = useMemo(
+    () => users.filter((u) => !!u.deletion_requested_at).length,
+    [users],
+  );
 
   const filtered = useMemo(() => {
+    let base = users;
+    if (deletedOnly) base = base.filter((u) => !!u.deletion_requested_at);
     const q = search.trim().toLowerCase();
-    if (!q) return users;
+    if (!q) return base;
     // Phone: compare on digits only, so "9175551234", "(917) 555-1234" and
     // "917-555-1234" all match regardless of how either side is formatted.
     const qDigits = q.replace(/\D/g, '');
@@ -92,6 +101,23 @@ export default function UsersTab({ role, users, emailMap, lastLoginMap, disabled
     }
   }
 
+  async function reactivate(u: AdminUserRow) {
+    const displayName = u.name || 'this user';
+    if (!window.confirm(`Reactivate ${displayName}?\n\nThis undoes their account deletion: they'll be able to sign in again and their profile goes back online.`)) return;
+    try {
+      const result = await reactivateUserAction(u.id);
+      if (result.success) {
+        // Clear the deleted flag + disabled state in the parent's caches.
+        onUpdate({ ...u, deletion_requested_at: null } as AdminUserRow);
+        onToggleDisabled(u.id, false);
+      } else {
+        alert('✗ ' + (result.error || 'Reactivate failed'));
+      }
+    } catch (e) {
+      alert('✗ ' + (e as Error).message);
+    }
+  }
+
   const heading = role === 'dj' ? 'DJ Accounts'
     : role === 'host' ? 'Party Host Accounts'
     : 'Venue Accounts';
@@ -104,7 +130,20 @@ export default function UsersTab({ role, users, emailMap, lastLoginMap, disabled
     <div>
       <div className={styles.usersHeaderBar}>
         <div className={styles.formSectionLabel} style={{ margin: 0 }}>{heading}</div>
-        <div className={styles.usersHeaderRight}>
+        <div className={styles.usersHeaderRight} style={{ display: 'flex', alignItems: 'center', gap: '.6rem' }}>
+          {deletedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setDeletedOnly((v) => !v)}
+              className={`${styles.btn} ${styles.btnOutline} ${styles.btnSmall}`}
+              style={deletedOnly
+                ? { borderColor: '#ff5a5a', color: '#fff', background: '#ff5a5a' }
+                : { borderColor: '#ff5a5a', color: '#ff5a5a' }}
+              title="Show only accounts the user deleted"
+            >
+              {deletedOnly ? 'Show all' : `Deleted (${deletedCount})`}
+            </button>
+          )}
           <span className={styles.usersCount}>{countLabel}</span>
         </div>
       </div>
@@ -167,6 +206,7 @@ export default function UsersTab({ role, users, emailMap, lastLoginMap, disabled
             const accessLabel = accessUntil(u);
             const planName = planTypeLabel(u);
             const expanded = expandedId === u.id;
+            const isDeleted = !!u.deletion_requested_at;
             const toggle = () => setExpandedId(expanded ? null : u.id);
 
             return (
@@ -174,9 +214,18 @@ export default function UsersTab({ role, users, emailMap, lastLoginMap, disabled
               <div
                 className={styles.adminRow}
                 onClick={toggle}
-                style={{ cursor: 'pointer', borderBottom: expanded ? 'none' : undefined }}
+                style={{
+                  cursor: 'pointer',
+                  borderBottom: expanded ? 'none' : undefined,
+                  // Deleted accounts read red and sit on a faint red wash.
+                  ...(isDeleted ? { background: 'rgba(255,80,80,0.07)' } : {}),
+                }}
               >
-                <div className={styles.arName} onClick={(e) => e.stopPropagation()}>
+                <div
+                  className={styles.arName}
+                  onClick={(e) => e.stopPropagation()}
+                  style={isDeleted ? { color: '#ff5a5a' } : undefined}
+                >
                   {u.slug ? (
                     <a
                       href={`/${u.slug}`}
@@ -189,6 +238,14 @@ export default function UsersTab({ role, users, emailMap, lastLoginMap, disabled
                     </a>
                   ) : (
                     name || 'Unnamed'
+                  )}
+                  {isDeleted && (
+                    <span
+                      style={{ marginLeft: '.4rem', fontFamily: "'Space Mono', monospace", fontSize: '.52rem', letterSpacing: '.08em', textTransform: 'uppercase', color: '#fff', background: '#ff5a5a', borderRadius: 4, padding: '.12rem .4rem', verticalAlign: 'middle' }}
+                      title={`User deleted their account on ${new Date(u.deletion_requested_at as string).toLocaleDateString()}`}
+                    >
+                      Deleted
+                    </span>
                   )}
                   {isUnclaimed && (
                     <span className={styles.unclaimedBadge} style={{ marginLeft: '.4rem' }}>Unclaimed</span>
@@ -242,16 +299,27 @@ export default function UsersTab({ role, users, emailMap, lastLoginMap, disabled
                     Verify
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => toggleDisabled(u)}
-                  className={`${styles.btn} ${styles.btnOutline} ${styles.btnSmall}`}
-                  style={disabledMap[u.id]
-                    ? { borderColor: 'var(--neon, #00e0a4)', color: 'var(--neon, #00e0a4)' }
-                    : { borderColor: '#ff8b8b', color: '#ff8b8b' }}
-                >
-                  {disabledMap[u.id] ? 'Enable' : 'Disable'}
-                </button>
+                {isDeleted ? (
+                  <button
+                    type="button"
+                    onClick={() => reactivate(u)}
+                    className={`${styles.btn} ${styles.btnOutline} ${styles.btnSmall}`}
+                    style={{ borderColor: 'var(--neon, #00e0a4)', color: 'var(--neon, #00e0a4)' }}
+                  >
+                    Reactivate
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => toggleDisabled(u)}
+                    className={`${styles.btn} ${styles.btnOutline} ${styles.btnSmall}`}
+                    style={disabledMap[u.id]
+                      ? { borderColor: 'var(--neon, #00e0a4)', color: 'var(--neon, #00e0a4)' }
+                      : { borderColor: '#ff8b8b', color: '#ff8b8b' }}
+                  >
+                    {disabledMap[u.id] ? 'Enable' : 'Disable'}
+                  </button>
+                )}
                 </div>
               </div>
               {expanded && (
