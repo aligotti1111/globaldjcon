@@ -129,6 +129,11 @@ function LoginForm() {
   // EXCEPTION: don't auto-redirect to /admin unless the user IS the admin.
   useEffect(() => {
     if (authLoading) return;
+    // Don't auto-redirect while a login is being processed — finish() owns the
+    // redirect in that case, and it must first run the reactivation check (which
+    // this redirect would otherwise abort mid-flight, leaving a deleted account
+    // flagged).
+    if (submitting) return;
     const hash = typeof window !== 'undefined' ? window.location.hash : '';
     const hasAccessToken = hash.includes('access_token');
     const isConfirmed = searchParams.get('confirmed') === '1';
@@ -139,7 +144,7 @@ function LoginForm() {
       const safeDest = (isAdminDest && !userIsAdmin) ? '/' : destination;
       window.location.replace(safeDest);
     }
-  }, [user, authLoading, searchParams, destination]);
+  }, [user, authLoading, searchParams, destination, submitting]);
 
   // ── Post-email-confirmation handling ────────────────────────────────────
   // Two URL patterns can land here from a verification flow:
