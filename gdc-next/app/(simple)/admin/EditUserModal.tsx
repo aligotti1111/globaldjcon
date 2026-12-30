@@ -34,9 +34,14 @@ interface Props {
   /** Reports whether the editor has unsaved changes, so the parent can warn
    *  before collapsing/switching rows. */
   onDirtyChange?: (dirty: boolean) => void;
+  /** When true, this account self-deleted — show a Reactivate button at the
+   *  bottom of the editor. */
+  showReactivate?: boolean;
+  /** Called when the admin clicks Reactivate (handled by the parent). */
+  onReactivate?: () => void;
 }
 
-export default function EditUserModal({ user, email: initialEmail, onClose, onSaved, inline = false, onDirtyChange }: Props) {
+export default function EditUserModal({ user, email: initialEmail, onClose, onSaved, inline = false, onDirtyChange, showReactivate = false, onReactivate }: Props) {
   // Form state — initialized from user prop, updated by inputs
   const [emailInput, setEmailInput] = useState(initialEmail);
   const [emailLoading, setEmailLoading] = useState(false);
@@ -1473,6 +1478,24 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
             </span>
           )}
         </div>
+        )}
+
+        {/* Reactivate — only for a self-deleted account. Sits at the very
+            bottom of the editor so it's distinct from Disable/Enable. */}
+        {showReactivate && onReactivate && (
+          <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border)' }}>
+            <p style={{ margin: '0 0 .6rem', fontSize: '.78rem', color: '#ff8b8b', lineHeight: 1.5 }}>
+              This user deleted their account. Reactivating lifts the ban, clears the deletion, and brings their profile back online.
+            </p>
+            <button
+              type="button"
+              onClick={onReactivate}
+              className={`${styles.btn} ${styles.btnOutline}`}
+              style={{ borderColor: 'var(--neon, #00e0a4)', color: 'var(--neon, #00e0a4)' }}
+            >
+              Reactivate account
+            </button>
+          </div>
         )}
       </>
   );
