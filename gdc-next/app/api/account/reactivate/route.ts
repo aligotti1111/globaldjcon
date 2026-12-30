@@ -1,52 +1,24 @@
 // POST /api/account/reactivate
 //
-// Called by the login page right after a successful sign-in. Two things can
-// trigger a "your account was reactivated" response:
+// Called by the login page right after a successful sign-in — PURELY to decide
+// whether to flash the "welcome back" banner and to sign out an expired account.
+// It does NOT clear the deletion or send the email itself:
 //
-//  1. SELF-REACTIVATION: the account is inside the 90-day self-deletion grace
-//     window. Logging back in UNDOES the deletion — we clear the flags, email
-//     the user a confirmation, and tell the login page to show the banner.
-//
-//  2. ADMIN REACTIVATION: an admin already cleared the deletion while the user
-//     was offline and set `reactivated_notice`. We clear that flag now so the
-//     banner shows exactly once (the email was already sent by the admin
-//     action).
-//
-// IMPORTANT: the CORE clear (deletion_requested_at + disabled) never references
-// the newer `reactivated_notice` column, so reactivation works even if that
-// migration hasn't been applied yet. The notice flag is handled best-effort.
+//  - The actual un-delete (clearing deletion_requested_at + disabled) AND the
+//    reactivation email are done by middleware on the first authenticated page
+//    load. Middleware is the single dependable place — it runs server-side and
+//    can't be aborted by a client redirect race.
+//  - SELF-REACTIVATION (account still flagged, within 90 days) → report
+//    `reactivated: true` for the banner; middleware does the rest.
+//  - EXPIRED (past 90 days) → sign out and report `expired`.
+//  - ADMIN REACTIVATION (already cleared, `reactivated_notice` set) → clear the
+//    notice and report `reactivated: true` (the admin action already emailed).
 
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { Resend } from 'resend';
-import { FROM } from '@/lib/emails/constants';
-import { emailTemplate } from '@/lib/emails/layout';
-import { escHtml } from '@/lib/emails/format';
 
 const GRACE_DAYS = 90;
-
-async function sendReactivatedEmail(to: string | null, name: string | null) {
-  const resendKey = process.env.RESEND_API_KEY;
-  if (!resendKey || !to) return;
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://globaldjconnect.com';
-  const html = emailTemplate(`
-    <p>Hi${name ? ` ${escHtml(name)}` : ''},</p>
-    <p>Good news — your Global DJ Connect account has been <strong>reactivated</strong>. Your profile is back online and everything is right where you left it.</p>
-    <p>You can sign in any time at <a href="${siteUrl}/login">${siteUrl.replace(/^https?:\/\//, '')}/login</a>.</p>
-    <p>Welcome back!</p>
-  `);
-  try {
-    await new Resend(resendKey).emails.send({
-      from: FROM,
-      to,
-      subject: 'Your Global DJ Connect account has been reactivated',
-      html,
-    });
-  } catch (e) {
-    console.error('[reactivate] email failed', e);
-  }
-}
 
 export async function POST() {
   const supabase = await createClient();
@@ -67,6 +39,12 @@ export async function POST() {
   const stamp = row?.deletion_requested_at;
 
   // ── Case 1: self-reactivation inside the grace window ──
+  // NOTE: this route is READ-ONLY for the clear + email. The actual un-delete
+  // (and the reactivation email) is performed by middleware on the first
+  // authenticated page load, which is the single dependable place for it (it
+  // can't be aborted by a client redirect race). Here we only report
+  // `reactivated: true` so the login page can flash the welcome-back banner,
+  // or `expired` so it signs out an account past the 90-day window.
   if (stamp) {
     const requestedAt = new Date(stamp).getTime();
     const elapsedDays = (Date.now() - requestedAt) / (1000 * 60 * 60 * 24);
@@ -77,19 +55,6 @@ export async function POST() {
       return NextResponse.json({ ok: true, reactivated: false, expired: true });
     }
 
-    // CORE clear — never references reactivated_notice, so it can't fail on a
-    // pre-migration DB.
-    const { error } = await admin
-      .from('users')
-      .update({ deletion_requested_at: null, disabled: false } as unknown as never)
-      .eq('id', user.id);
-    if (error) {
-      return NextResponse.json({ ok: false, error: 'reactivate-failed' }, { status: 500 });
-    }
-    // Best-effort: clear any pending admin notice (ignore if the column is absent).
-    try { await admin.from('users').update({ reactivated_notice: false } as unknown as never).eq('id', user.id); } catch { /* column may not exist yet */ }
-
-    await sendReactivatedEmail(user.email || null, row?.name ?? null);
     return NextResponse.json({ ok: true, reactivated: true });
   }
 
