@@ -435,6 +435,36 @@ export async function setUserDisabledAction(
 }
 
 // ─────────────────────────────────────────────────────────────────────────
+// REACTIVATE a self-deleted account. A user who self-deletes is soft-deleted
+// (users.deletion_requested_at set, disabled = true, auth banned) for 90 days.
+// This lets an admin undo that before the purge cron removes it: lift the ban,
+// clear the flag, and re-enable the row so the account is live again.
+// ─────────────────────────────────────────────────────────────────────────
+export async function reactivateUserAction(userId: string): Promise<{ success: boolean; error?: string }> {
+  await requireAdmin();
+  const admin = createAdminClient();
+
+  if (!userId) return { success: false, error: 'user_id required' };
+
+  // Lift the auth ban so they can sign in again.
+  const { error: banErr } = await admin.auth.admin.updateUserById(
+    userId,
+    { ban_duration: 'none' } as unknown as { ban_duration: string },
+  );
+  if (banErr) return { success: false, error: 'Reactivate failed: ' + banErr.message };
+
+  // Clear the deletion flag + bring the profile back online.
+  const { error } = await admin
+    .from('users')
+    .update({ deletion_requested_at: null, disabled: false } as unknown as never)
+    .eq('id', userId);
+  if (error) return { success: false, error: 'Reactivate failed: ' + error.message };
+
+  revalidatePath('/admin');
+  return { success: true };
+}
+
+// ─────────────────────────────────────────────────────────────────────────
 // LIST EMAILS — admin-list-emails.js
 // Returns an array of { id, email } for all auth users, used to display
 // emails alongside the user list in the admin panel.
