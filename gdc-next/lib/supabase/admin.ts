@@ -42,9 +42,13 @@ export async function resolveUserEmail(userId: string): Promise<string | null> {
     // auth.users.email by triggers.
     const { data: profile } = await admin
       .from('users')
-      .select('email, contact_email')
+      .select('email, contact_email, deletion_requested_at')
       .eq('id', userId)
-      .maybeSingle<{ email: string | null; contact_email: string | null }>();
+      .maybeSingle<{ email: string | null; contact_email: string | null; deletion_requested_at: string | null }>();
+    // Account is in the self-deletion grace window — suppress ALL mail to them.
+    // Every app email funnels through here, so returning null here is the single
+    // switch that stops a pending-deletion user from receiving anything.
+    if (profile?.deletion_requested_at) return null;
     const mirrored = profile?.email?.trim();
     if (mirrored) return mirrored;
 
