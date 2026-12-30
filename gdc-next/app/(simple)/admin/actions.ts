@@ -20,6 +20,7 @@ import { createAdminClient, resolveUserEmail } from '@/lib/supabase/admin';
 import { Resend } from 'resend';
 import { FROM } from '@/lib/emails/constants';
 import { emailTemplate } from '@/lib/emails/layout';
+import { escHtml } from '@/lib/emails/format';
 import { getStripe } from '@/lib/stripe/server';
 import { revalidatePath } from 'next/cache';
 import crypto from 'crypto';
@@ -453,12 +454,43 @@ export async function reactivateUserAction(userId: string): Promise<{ success: b
   );
   if (banErr) return { success: false, error: 'Reactivate failed: ' + banErr.message };
 
-  // Clear the deletion flag + bring the profile back online.
+  // Clear the deletion flag + bring the profile back online, and set the
+  // one-time notice so the user sees a "reactivated" banner on their next login.
+  const { data: nameRow } = await admin
+    .from('users')
+    .select('name')
+    .eq('id', userId)
+    .maybeSingle<{ name: string | null }>();
+
   const { error } = await admin
     .from('users')
-    .update({ deletion_requested_at: null, disabled: false } as unknown as never)
+    .update({ deletion_requested_at: null, disabled: false, reactivated_notice: true } as unknown as never)
     .eq('id', userId);
   if (error) return { success: false, error: 'Reactivate failed: ' + error.message };
+
+  // Email the user now (flags are cleared, so resolveUserEmail returns the
+  // real address). Best-effort — a mail failure never fails the reactivation.
+  try {
+    const email = await resolveUserEmail(userId);
+    const resendKey = process.env.RESEND_API_KEY;
+    if (email && resendKey) {
+      const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://globaldjconnect.com';
+      const html = emailTemplate(`
+        <p>Hi${nameRow?.name ? ` ${escHtml(nameRow.name)}` : ''},</p>
+        <p>Good news — your Global DJ Connect account has been <strong>reactivated</strong>. Your profile is back online and everything is right where you left it.</p>
+        <p>You can sign in any time at <a href="${siteUrl}/login">${siteUrl.replace(/^https?:\/\//, '')}/login</a>.</p>
+        <p>Welcome back!</p>
+      `);
+      await new Resend(resendKey).emails.send({
+        from: FROM,
+        to: email,
+        subject: 'Your Global DJ Connect account has been reactivated',
+        html,
+      });
+    }
+  } catch (e) {
+    console.error('[reactivateUserAction] email failed', e);
+  }
 
   revalidatePath('/admin');
   return { success: true };
