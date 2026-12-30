@@ -184,6 +184,19 @@ function LoginForm() {
       if (s?.session) break;
       await new Promise((r) => setTimeout(r, 100));
     }
+    // If this account was self-deleted but is still inside the 90-day grace
+    // window, logging back in reactivates it. If the window has elapsed the
+    // route signs us back out and reports it as gone.
+    try {
+      const res = await fetch('/api/account/reactivate', { method: 'POST' });
+      const j = await res.json().catch(() => null);
+      if (j?.expired) {
+        await supabase.auth.signOut().catch(() => {});
+        setError('This account was deleted and can no longer be restored.');
+        setSubmitting(false);
+        return;
+      }
+    } catch { /* non-blocking — proceed to the app */ }
     const isAdminUser = (emailUsed || '').toLowerCase() === ADMIN_EMAIL;
     const explicitDest = (destination && destination !== '/') ? destination : null;
     window.location.href = explicitDest || (isAdminUser ? '/admin' : '/');
