@@ -227,7 +227,33 @@ export async function deleteMyAccountAction(input: {
     return { success: false, error: 'Could not delete your account. Please try again.', blocker: 'unknown' };
   }
 
-  // Step 5b: cascade to the owner's teammates. Their seats only exist under
+  // Step 5b: one last confirmation email. This is the ONLY mail that goes out
+  // after deletion, and the general suppression (resolveUserEmail) would block
+  // it — so we send directly to the address captured from the live session,
+  // before signing out.
+  try {
+    const resendKey = process.env.RESEND_API_KEY;
+    if (resendKey && user.email) {
+      const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://globaldjconnect.com';
+      const html = emailTemplate(`
+        <p>Hi${acct.name ? ` ${escHtml(acct.name)}` : ''},</p>
+        <p>This confirms that your Global DJ Connect account has been <strong>deleted</strong>. Your profile is offline and we won’t send you any further emails.</p>
+        <p>Your data is kept for <strong>90 days</strong> in case you change your mind — just log back in within that window with this email and your account will be fully restored. After 90 days it’s permanently removed.</p>
+        <p>If you didn’t request this, log in right away at <a href="${siteUrl}/login">${siteUrl.replace(/^https?:\/\//, '')}/login</a> to restore your account.</p>
+        <p>Thanks for using Global DJ Connect.</p>
+      `);
+      await new Resend(resendKey).emails.send({
+        from: FROM,
+        to: user.email,
+        subject: 'Your Global DJ Connect account has been deleted',
+        html,
+      });
+    }
+  } catch (e) {
+    console.error('[deleteMyAccount] confirmation email failed', e);
+  }
+
+  // Step 5c: cascade to the owner's teammates. Their seats only exist under
   // this owner, so they're emailed, then deleted + banned (they can't log in;
   // they're welcome to make a fresh account). Best-effort — never block the
   // owner's own deletion on a teammate hiccup.
