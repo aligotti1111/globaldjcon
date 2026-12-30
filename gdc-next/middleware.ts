@@ -2,7 +2,37 @@
 // Its main job: refresh the user's Supabase session (sliding window) so
 // they stay logged in across page navigations without re-authenticating.
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
+import { createClient } from '@supabase/supabase-js';
 import { NextResponse, type NextRequest } from 'next/server';
+
+const GRACE_DAYS = 90;
+
+// Reliable server-side reactivation: when a signed-in user whose account is in
+// the 90-day self-deletion window loads any authenticated page, clear the
+// deletion flags here. This is a backstop to the login-page reactivate call —
+// it runs server-side with the service role, so it can't be aborted by a client
+// redirect race and doesn't depend on RLS. Best-effort; never blocks the page.
+async function reactivateIfFlagged(userId: string) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey) return;
+  try {
+    const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+    const { data } = await admin
+      .from('users')
+      .select('deletion_requested_at')
+      .eq('id', userId)
+      .maybeSingle<{ deletion_requested_at: string | null }>();
+    const stamp = data?.deletion_requested_at;
+    if (!stamp) return;
+    const elapsedDays = (Date.now() - new Date(stamp).getTime()) / (1000 * 60 * 60 * 24);
+    if (isNaN(elapsedDays) || elapsedDays >= GRACE_DAYS) return; // expired → leave for purge
+    await admin
+      .from('users')
+      .update({ deletion_requested_at: null, disabled: false } as unknown as never)
+      .eq('id', userId);
+  } catch { /* best-effort — never block the request */ }
+}
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -57,6 +87,13 @@ export async function middleware(request: NextRequest) {
   ];
   const path = request.nextUrl.pathname;
   const isProtected = protectedPaths.some(p => path.startsWith(p));
+
+  // A signed-in user on an authenticated page → reactivate if they were in the
+  // self-deletion window. Scoped to protected paths so it's not a DB hit on
+  // every asset/marketing request.
+  if (user && isProtected) {
+    await reactivateIfFlagged(user.id);
+  }
 
   if (isProtected && !user) {
     const loginUrl = new URL('/login', request.url);
