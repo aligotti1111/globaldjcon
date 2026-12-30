@@ -62,6 +62,9 @@ export interface AdminUserRow {
   comp_tier?: number | null;
   comp_expires_at?: string | null;
   comp_source?: string | null;
+  // Set when the USER self-deleted their account (90-day soft delete). Admins
+  // can filter to these and reactivate them.
+  deletion_requested_at?: string | null;
   // Email is fetched separately from auth.users and merged in by the client
   email?: string;
 }
