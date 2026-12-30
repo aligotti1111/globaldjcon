@@ -19,8 +19,86 @@
 // after 90 days. While stamped, no app email is sent to them (resolveUserEmail
 // returns null for a pending-deletion row, and the DJ-facing crons skip them).
 
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { createAdminClient, resolveUserEmail } from '@/lib/supabase/admin';
+import { Resend } from 'resend';
+import { FROM } from '@/lib/emails/constants';
+import { emailTemplate } from '@/lib/emails/layout';
+import { escHtml } from '@/lib/emails/format';
+
+// One-time notice sent to each teammate when the account OWNER deletes their
+// account. Their seat only exists under the owner, so it's removed too.
+async function notifyTeammatesOfOwnerDeletion(ownerId: string, ownerName: string | null) {
+  const admin = createAdminClient();
+  // team_members isn't in the generated DB types (same as lib/acting.ts), so use
+  // an untyped client for those reads/writes.
+  const db = admin as unknown as SupabaseClient;
+
+  // Active + pending team members under this owner that have a real account.
+  const { data: members } = await db
+    .from('team_members')
+    .select('member_id, status')
+    .eq('owner_id', ownerId);
+
+  const memberIds = Array.from(new Set(
+    ((members as { member_id: string | null }[] | null) || [])
+      .map((m) => m.member_id)
+      .filter((id): id is string => !!id),
+  ));
+  if (memberIds.length === 0) return;
+
+  const resendKey = process.env.RESEND_API_KEY;
+  const resend = resendKey ? new Resend(resendKey) : null;
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://globaldjconnect.com';
+  const who = ownerName?.trim() ? escHtml(ownerName.trim()) : 'The account owner';
+
+  for (const memberId of memberIds) {
+    // Resolve the address BEFORE we flag the member — once flagged,
+    // resolveUserEmail suppresses them (that's the no-mail-after-delete rule),
+    // so this one closing notice has to go out first.
+    const email = await resolveUserEmail(memberId);
+
+    if (resend && email) {
+      const html = emailTemplate(`
+        <p>Hi,</p>
+        <p>${who} has deleted their Global DJ Connect account. Because your access was a team seat on their account, <strong>your team member account is being deleted too</strong> and you’ll no longer be able to log in to it.</p>
+        <p>You’re welcome to create a brand-new account with this same email address any time at
+          <a href="${siteUrl}/signup">${siteUrl.replace(/^https?:\/\//, '')}</a>.</p>
+        <p>Thanks,<br/>Global DJ Connect</p>
+      `);
+      try {
+        await resend.emails.send({
+          from: FROM,
+          to: email,
+          subject: 'Your Global DJ Connect team account has been closed',
+          html,
+        });
+      } catch (e) {
+        console.error('[deleteMyAccount] teammate notice failed', memberId, e);
+      }
+    }
+
+    // Flag for the same 90-day purge window AND ban auth so they truly can't
+    // log in (unlike the owner, a teammate is NOT meant to reactivate — their
+    // account only existed under the owner that's now gone).
+    try {
+      await admin
+        .from('users')
+        .update({ deletion_requested_at: new Date().toISOString(), disabled: true } as unknown as never)
+        .eq('id', memberId);
+      await admin.auth.admin.updateUserById(
+        memberId,
+        { ban_duration: '876000h' } as unknown as { ban_duration: string },
+      );
+    } catch (e) {
+      console.error('[deleteMyAccount] teammate flag/ban failed', memberId, e);
+    }
+  }
+
+  // Drop the membership rows so nothing still links these seats to the owner.
+  try { await db.from('team_members').delete().eq('owner_id', ownerId); } catch (e) { console.error('[deleteMyAccount] team_members cleanup', e); }
+}
 
 export interface DeleteMyAccountResult {
   success: boolean;
@@ -86,9 +164,9 @@ export async function deleteMyAccountAction(input: {
   // nothing to cancel, so it doesn't block.
   const { data: acct } = await admin
     .from('users')
-    .select('sub_tier, sub_status')
+    .select('sub_tier, sub_status, name')
     .eq('id', user.id)
-    .maybeSingle<{ sub_tier: number | null; sub_status: string | null }>();
+    .maybeSingle<{ sub_tier: number | null; sub_status: string | null; name: string | null }>();
   const subActive =
     (acct?.sub_status === 'active' || acct?.sub_status === 'grace') &&
     Number(acct?.sub_tier ?? 0) > 0;
@@ -109,6 +187,12 @@ export async function deleteMyAccountAction(input: {
   if (updErr) {
     return { success: false, error: 'Could not delete your account. Please try again.', blocker: 'unknown' };
   }
+
+  // Step 5b: cascade to the owner's teammates. Their seats only exist under
+  // this owner, so they're emailed, then deleted + banned (they can't log in;
+  // they're welcome to make a fresh account). Best-effort — never block the
+  // owner's own deletion on a teammate hiccup.
+  try { await notifyTeammatesOfOwnerDeletion(user.id, acct?.name ?? null); } catch (e) { console.error('[deleteMyAccount] teammate cascade', e); }
 
   // Step 6: sign out of this session. If sign-out fails the account is still
   // flagged (the important part); the stale cookie clears on next navigation.
