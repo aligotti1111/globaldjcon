@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import styles from './updateDjProfile.module.css';
 import { createClient } from '@/lib/supabase/client';
 import { updateMyEmailAction } from '@/lib/actions/updateMyEmail';
@@ -585,86 +586,116 @@ export function DeleteAccountBlock() {
     textTransform: 'uppercase', padding: '.6rem 1rem', borderRadius: 6, whiteSpace: 'nowrap',
   };
 
-  if (done) {
-    return (
-      <div className={styles.formGroup}>
-        <div style={{ padding: '1rem', border: '1px solid var(--border)', borderRadius: 8, background: 'rgba(255,255,255,0.02)' }}>
-          <p style={{ margin: 0, fontSize: '.85rem', color: 'var(--success)' }}>✓ Your account has been deleted.</p>
-          <p style={{ margin: '.4rem 0 0', fontSize: '.72rem', color: 'var(--muted)', lineHeight: 1.5 }}>
-            It will be permanently removed after 90 days. Change your mind? Just log back in within 90 days and it’ll be restored. Signing you out…
-          </p>
-        </div>
-      </div>
-    );
+  function close() {
+    if (busy) return;
+    setOpen(false);
+    setPw('');
+    setConfirm('');
+    setFeedback(null);
   }
 
-  return (
-    <div className={styles.formGroup}>
-      <label style={{ color: 'var(--error, #ff6b6b)' }}>Danger Zone</label>
-      {!open && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
-          <span style={{ flex: 1, fontSize: '.78rem', color: 'var(--muted)', lineHeight: 1.4 }}>
-            Permanently delete your account and profile.
-          </span>
-          <button
-            type="button"
-            onClick={() => { setOpen(true); setFeedback(null); }}
-            style={{ ...btnBase, border: '1px solid var(--error, #ff6b6b)', background: 'transparent', color: 'var(--error, #ff6b6b)', cursor: 'pointer' }}
-          >
-            Delete account
-          </button>
-        </div>
-      )}
-
-      {open && (
-        <div style={{ marginTop: '.75rem', padding: '1rem', background: 'rgba(255,80,80,0.04)', border: '1px solid var(--error, #ff6b6b)', borderRadius: 8, display: 'flex', flexDirection: 'column', gap: '.65rem' }}>
-          <p style={{ margin: 0, fontSize: '.78rem', color: 'var(--text, #e8e8ef)', lineHeight: 1.5 }}>
-            This takes your profile offline right away and stops all emails. Your data is kept for <strong>90 days</strong> — log back in within that window and your account is fully restored. After 90 days it’s permanently deleted.
-          </p>
-          <p style={{ margin: 0, fontSize: '.72rem', color: 'var(--muted)', lineHeight: 1.5 }}>
-            You can only delete if you have <strong>no upcoming bookings</strong> and <strong>no active subscription</strong>. Cancel those first if you have them.
-          </p>
-          <input
-            type="password"
-            placeholder="Current password (to confirm)"
-            value={pw}
-            onChange={(e) => setPw(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); void submit(); } }}
-            className={styles.input}
-            autoComplete="current-password"
-          />
-          <input
-            type="text"
-            placeholder='Type DELETE to confirm'
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); void submit(); } }}
-            className={styles.input}
-            autoCapitalize="characters"
-          />
-          {/* Invisible bot check (Supabase account-wide protection). */}
-          <Turnstile ref={turnstile} />
-          <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-            <button
-              type="button" onClick={(e) => void submit(e)} disabled={!canSubmit}
-              style={{ ...btnBase, padding: '.55rem 1rem', border: '1px solid var(--error, #ff6b6b)', background: canSubmit ? 'var(--error, #ff6b6b)' : 'transparent', color: canSubmit ? '#140406' : 'var(--error, #ff6b6b)', cursor: canSubmit ? 'pointer' : 'not-allowed', opacity: busy ? 0.6 : 1, fontWeight: 700 }}
-            >
-              {busy ? 'Deleting…' : 'Delete my account'}
-            </button>
-            <button
-              type="button" onClick={() => { setOpen(false); setPw(''); setConfirm(''); setFeedback(null); }}
-              style={{ ...btnBase, padding: '.55rem 1rem', border: '1px solid var(--border)', background: 'transparent', color: 'var(--muted)', cursor: 'pointer' }}
-            >
-              Cancel
-            </button>
+  // The popup is rendered to <body> via a portal so it's centered over the
+  // whole screen and never trapped inside the settings form's stacking context.
+  const modal = (open || done) ? createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Delete account"
+      onClick={done ? undefined : close}
+      style={{
+        position: 'fixed', inset: 0, zIndex: 10000,
+        background: 'rgba(0,0,0,0.66)', backdropFilter: 'blur(2px)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem',
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          width: '100%', maxWidth: 460, maxHeight: '90vh', overflowY: 'auto',
+          background: 'var(--panel, #0e0e14)', border: '1px solid var(--error, #ff6b6b)',
+          borderRadius: 12, padding: '1.4rem', boxShadow: '0 24px 70px rgba(0,0,0,.6)',
+          display: 'flex', flexDirection: 'column', gap: '.75rem',
+        }}
+      >
+        {done ? (
+          <>
+            <h3 style={{ margin: 0, fontSize: '1rem', color: 'var(--success)' }}>✓ Your account has been deleted</h3>
+            <p style={{ margin: 0, fontSize: '.8rem', color: 'var(--muted)', lineHeight: 1.6 }}>
+              It will be permanently removed after 90 days. Changed your mind? Just log back in within 90 days and it’ll be restored. Signing you out…
+            </p>
+          </>
+        ) : (
+          <>
+            <h3 style={{ margin: 0, fontSize: '1rem', color: 'var(--error, #ff6b6b)', letterSpacing: '.02em' }}>Delete account</h3>
+            <p style={{ margin: 0, fontSize: '.8rem', color: 'var(--text, #e8e8ef)', lineHeight: 1.6 }}>
+              This takes your profile offline right away and stops all emails. Your data is kept for <strong>90 days</strong> — log back in within that window and your account is fully restored. After 90 days it’s permanently deleted.
+            </p>
+            <p style={{ margin: 0, fontSize: '.74rem', color: 'var(--muted)', lineHeight: 1.6 }}>
+              You can only delete if you have <strong>no upcoming bookings</strong> and <strong>no active subscription</strong>. Cancel those first if you have them.
+            </p>
+            <input
+              type="password"
+              placeholder="Current password (to confirm)"
+              value={pw}
+              onChange={(e) => setPw(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); void submit(); } }}
+              className={styles.input}
+              autoComplete="current-password"
+              autoFocus
+            />
+            <input
+              type="text"
+              placeholder="Type DELETE to confirm"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); void submit(); } }}
+              className={styles.input}
+              autoCapitalize="characters"
+            />
+            {/* Invisible bot check (Supabase account-wide protection). */}
+            <Turnstile ref={turnstile} />
             {feedback && (
               <span style={{ fontSize: '.78rem', color: feedback.ok ? 'var(--success)' : 'var(--error, #ff6b6b)' }}>
                 {feedback.msg}
               </span>
             )}
-          </div>
-        </div>
-      )}
+            <div style={{ display: 'flex', gap: '.5rem', justifyContent: 'flex-end', marginTop: '.25rem', flexWrap: 'wrap' }}>
+              <button
+                type="button" onClick={close} disabled={busy}
+                style={{ ...btnBase, padding: '.6rem 1.1rem', border: '1px solid var(--border)', background: 'transparent', color: 'var(--muted)', cursor: busy ? 'not-allowed' : 'pointer' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button" onClick={(e) => void submit(e)} disabled={!canSubmit}
+                style={{ ...btnBase, padding: '.6rem 1.1rem', border: '1px solid var(--error, #ff6b6b)', background: canSubmit ? 'var(--error, #ff6b6b)' : 'transparent', color: canSubmit ? '#140406' : 'var(--error, #ff6b6b)', cursor: canSubmit ? 'pointer' : 'not-allowed', opacity: busy ? 0.6 : 1, fontWeight: 700 }}
+              >
+                {busy ? 'Deleting…' : 'Delete my account'}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>,
+    document.body,
+  ) : null;
+
+  return (
+    <div className={styles.formGroup}>
+      <label style={{ color: 'var(--error, #ff6b6b)' }}>Danger Zone</label>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
+        <span style={{ flex: 1, fontSize: '.78rem', color: 'var(--muted)', lineHeight: 1.4 }}>
+          Permanently delete your account and profile.
+        </span>
+        <button
+          type="button"
+          onClick={() => { setOpen(true); setFeedback(null); }}
+          style={{ ...btnBase, border: '1px solid var(--error, #ff6b6b)', background: 'transparent', color: 'var(--error, #ff6b6b)', cursor: 'pointer' }}
+        >
+          Delete account
+        </button>
+      </div>
+      {modal}
     </div>
   );
 }
