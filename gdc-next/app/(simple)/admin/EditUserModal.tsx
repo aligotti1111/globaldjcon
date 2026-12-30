@@ -628,20 +628,32 @@ export default function EditUserModal({ user, email: initialEmail, onClose, onSa
               {emailHint.msg}
             </p>
           </div>
-          <div className={styles.formGroup} style={{ gridColumn: '1/-1' }}>
-            <label className={styles.formLabel} style={{ display: 'flex', alignItems: 'center', gap: '.6rem', cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={emailVerified}
-                onChange={(e) => setEmailVerified(e.target.checked)}
-                style={{ width: 'auto', margin: 0, cursor: 'pointer' }}
-              />
-              <span>Email Verified <span style={{ color: 'var(--muted)', fontWeight: 400 }}>(override — admin-confirmed)</span></span>
-            </label>
-            <p className={styles.formHint} style={{ color: 'var(--muted)' }}>
-              Check to mark this account as verified without requiring the user to click an email link. Uncheck to revoke verification.
-            </p>
-          </div>
+          {/* Once an account is already verified, don't show the verify
+              checkbox — just a read-only confirmation. The override checkbox
+              only appears for accounts that still need verifying. */}
+          {user?.email_verified === true ? (
+            <div className={styles.formGroup} style={{ gridColumn: '1/-1' }}>
+              <label className={styles.formLabel} style={{ display: 'flex', alignItems: 'center', gap: '.5rem' }}>
+                <span style={{ color: 'var(--neon, #00e0a4)' }}>✓</span>
+                <span>Email Verified</span>
+              </label>
+            </div>
+          ) : (
+            <div className={styles.formGroup} style={{ gridColumn: '1/-1' }}>
+              <label className={styles.formLabel} style={{ display: 'flex', alignItems: 'center', gap: '.6rem', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={emailVerified}
+                  onChange={(e) => setEmailVerified(e.target.checked)}
+                  style={{ width: 'auto', margin: 0, cursor: 'pointer' }}
+                />
+                <span>Email Verified <span style={{ color: 'var(--muted)', fontWeight: 400 }}>(override — admin-confirmed)</span></span>
+              </label>
+              <p className={styles.formHint} style={{ color: 'var(--muted)' }}>
+                Check to mark this account as verified without requiring the user to click an email link.
+              </p>
+            </div>
+          )}
           <div className={styles.formGroup}>
             <label className={styles.formLabel}>Slug</label>
             <input
