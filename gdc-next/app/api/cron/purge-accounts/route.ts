@@ -1,18 +1,22 @@
 // GET /api/cron/purge-accounts  (Bearer CRON_SECRET)
 //
-// Daily sweep that HARD-deletes accounts a user self-deleted more than 90 days
-// ago and never came back to reactivate. Until this fires, a self-deleted
-// account is only soft-deleted (deletion_requested_at stamped, disabled = true,
-// no email sent) and logging in reverses it — see deleteMyAccount.ts +
+// Daily sweep that finalizes accounts a user self-deleted more than 90 days ago
+// and never came back to reactivate. Until this fires, a self-deleted account is
+// only soft-deleted (deletion_requested_at stamped, disabled = true, no email
+// sent) and logging in reverses it — see deleteMyAccount.ts +
 // /api/account/reactivate.
 //
-// What "complete deletion" removes, per account:
-//   1. The user's own bookings (dj_id = them). By the delete-time guard these
-//      are all past or cancelled, so nothing live is affected.
-//   2. The Supabase Auth identity (removes login + the email/phone PII there).
-//   3. The public.users profile row (which also carries all the jsonb settings).
-//      If a foreign key blocks the row delete, we fall back to anonymizing the
-//      PII in place so nothing identifying survives.
+// WHAT IT DOES, per account (and, importantly, what it does NOT do):
+//   1. Deletes the Supabase Auth identity — removes login + the email/phone PII
+//      there, AND frees the email so the person can register a fresh account.
+//   2. ANONYMIZES the public.users row in place (name → "Deleted account",
+//      email/contact_email/zip nulled, stays disabled). It does NOT hard-delete
+//      the row.
+//   3. Does NOT delete ANY bookings. A booking row belongs to BOTH parties — the
+//      DJ and the host — so deleting it would erase the OTHER party's record of a
+//      real event (their history, signed contract, payments). The row stays; this
+//      account simply shows as "Deleted account" on it. The deleted person's own
+//      new account (a new user id) never links to any of it.
 //
 // Processed in small batches so one run can't stall on a huge backlog.
 
@@ -48,23 +52,19 @@ export async function GET(req: Request) {
   }
 
   const ids = (rows || []).map((r) => (r as { id: string }).id).filter(Boolean);
-  let purged = 0;
   let anonymized = 0;
 
   for (const id of ids) {
-    // 1. The user's own bookings (past/cancelled only, per the delete guard).
-    try { await admin.from('bookings').delete().eq('dj_id', id); } catch (e) { console.error('[purge-accounts] bookings', id, e); }
-
-    // 2. Auth identity — removes login + auth-side PII.
+    // 1. Delete the Auth identity — removes login + auth-side PII, and frees the
+    //    email so the person can create a brand-new account with it.
     try { await admin.auth.admin.deleteUser(id); } catch (e) { console.error('[purge-accounts] auth', id, e); }
 
-    // 3. Profile row. If an FK blocks it, anonymize in place instead so no PII
-    //    survives (the row is re-found next run — a harmless idempotent retry).
-    const { error: delErr } = await admin.from('users').delete().eq('id', id);
-    if (delErr) {
-      // A foreign key kept the row. Scrub the PII in place AND clear the
-      // deletion flag so this stuck row isn't re-scanned every day forever
-      // (which would starve the batch). It stays disabled + anonymized.
+    // 2. ANONYMIZE the profile row in place — never hard-delete it, and never
+    //    delete bookings. The row is kept so the booking records that reference
+    //    it (on BOTH the DJ's and the host's side) stay intact and simply show
+    //    "Deleted account". Clearing deletion_requested_at takes it out of future
+    //    sweeps.
+    try {
       await admin
         .from('users')
         .update({
@@ -77,10 +77,10 @@ export async function GET(req: Request) {
         } as unknown as never)
         .eq('id', id);
       anonymized++;
-    } else {
-      purged++;
+    } catch (e) {
+      console.error('[purge-accounts] anonymize', id, e);
     }
   }
 
-  return NextResponse.json({ ok: true, scanned: ids.length, purged, anonymized });
+  return NextResponse.json({ ok: true, scanned: ids.length, anonymized });
 }
