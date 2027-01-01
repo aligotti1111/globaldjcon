@@ -108,6 +108,96 @@ export default function BackupTab() {
     } finally { setRestoreBusy(false); }
   }
 
+  // ── Restore a single account ────────────────────────────────────────────
+  const acctFileRef = useRef<HTMLInputElement>(null);
+  const [acctBackup, setAcctBackup] = useState<BackupFile | null>(null);
+  const [acctSearch, setAcctSearch] = useState('');
+  const [acctPicked, setAcctPicked] = useState<BackupUser | null>(null);
+  const [acctBusy, setAcctBusy] = useState(false);
+  const [acctMsg, setAcctMsg] = useState<string | null>(null);
+  const [acctErr, setAcctErr] = useState<string | null>(null);
+
+  async function onAcctFile(e: React.ChangeEvent<HTMLInputElement>) {
+    setAcctBackup(null); setAcctPicked(null); setAcctMsg(null); setAcctErr(null); setAcctSearch('');
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text()) as BackupFile;
+      if (parsed?.meta?.format !== 'gdc-json-backup-v1' || !parsed.tables?.users) {
+        throw new Error('Not a recognized Global DJ Connect backup.');
+      }
+      setAcctBackup(parsed);
+    } catch (e2) {
+      setAcctErr(e2 instanceof Error ? e2.message : 'Could not read that file.');
+    }
+  }
+
+  // Build a subset backup: the picked account plus every row anywhere in the
+  // file that references that account's id OR one of its bookings' ids. Keeps
+  // the same format/meta so the existing restore endpoint accepts it, and
+  // naturally excludes global tables (discount codes, site sales) that don't
+  // reference a specific user.
+  function buildAccountSubset(backup: BackupFile, userId: string): { tables: Record<string, unknown[]>; counts: Record<string, number> } {
+    const out: Record<string, unknown[]> = {};
+    const rowRefs = (row: unknown, ids: Set<string>): boolean => {
+      if (!row || typeof row !== 'object') return false;
+      for (const v of Object.values(row as Record<string, unknown>)) {
+        if (typeof v === 'string' && ids.has(v)) return true;
+      }
+      return false;
+    };
+    // The account row itself.
+    const userRow = (backup.tables.users || []).find((u) => (u as { id?: string }).id === userId);
+    out.users = userRow ? [userRow] : [];
+    // Its bookings → collect their ids.
+    const bookingIds = new Set<string>();
+    const idSet = new Set<string>([userId]);
+    const bookings = (backup.tables.bookings || []).filter((b) => rowRefs(b, idSet));
+    for (const b of bookings) { const id = (b as { id?: string }).id; if (id) bookingIds.add(id); }
+    out.bookings = bookings;
+    // Every other table: rows referencing the user id or one of those bookings.
+    const linkIds = new Set<string>([userId, ...bookingIds]);
+    for (const table of Object.keys(backup.tables)) {
+      if (table === 'users' || table === 'bookings') continue;
+      out[table] = (backup.tables[table] || []).filter((r) => rowRefs(r, linkIds));
+    }
+    const counts: Record<string, number> = {};
+    for (const [t, rows] of Object.entries(out)) if (rows.length) counts[t] = rows.length;
+    return { tables: out, counts };
+  }
+
+  const acctList: BackupUser[] = acctBackup
+    ? (acctBackup.tables.users as BackupUser[] || []).filter((u) => {
+        const q = acctSearch.trim().toLowerCase();
+        if (!q) return true;
+        return [u.name, u.email, u.contact_email, u.slug, u.id].some((v) => (v || '').toLowerCase().includes(q));
+      }).slice(0, 25)
+    : [];
+
+  async function doAccountRestore() {
+    if (!acctBackup || !acctPicked) return;
+    const { tables, counts } = buildAccountSubset(acctBackup, acctPicked.id);
+    const total = Object.values(counts).reduce((n, v) => n + v, 0);
+    const label = acctPicked.name || acctPicked.email || acctPicked.id;
+    if (!confirm(`Restore "${label}" and ${total} related rows (${Object.keys(counts).join(', ')})? Existing rows with the same ID are overwritten. This can't be undone.`)) return;
+    setAcctBusy(true); setAcctErr(null); setAcctMsg(null);
+    try {
+      const subset = { meta: acctBackup.meta, tables };
+      const res = await fetch('/api/admin/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: 'RESTORE', backup: subset }),
+      });
+      const j = await res.json();
+      if (!res.ok && res.status !== 207) throw new Error(j?.error || `Restore failed (${res.status}).`);
+      const restored = Object.values(j.restored || {}).reduce((n: number, v) => n + (v as number), 0);
+      const errs = j.errors ? ` Some tables had errors: ${Object.keys(j.errors).join(', ')}.` : '';
+      setAcctMsg(`Restored "${label}" — ${restored.toLocaleString()} rows across ${Object.keys(j.restored || {}).length} tables.${errs}`);
+    } catch (e) {
+      setAcctErr(e instanceof Error ? e.message : 'Something went wrong.');
+    } finally { setAcctBusy(false); }
+  }
+
   return (
     <div style={{ maxWidth: 680 }}>
       {/* 1 — Download JSON */}
@@ -180,6 +270,68 @@ export default function BackupTab() {
         {restoreErr && <p style={errStyle}>{restoreErr}</p>}
       </div>
 
+      {/* 3b — Restore a single account */}
+      <h2 style={{ ...hStyle, marginTop: '2rem' }}>Restore a single account</h2>
+      <p style={pStyle}>
+        Pick an account from a backup file and restore just that account and
+        everything tied to it — its bookings, payments, contracts, planners,
+        riders, guest lists, messages, and team links. Other accounts are left
+        untouched. Same overwrite-by-ID rule as a full restore.
+      </p>
+      <input
+        ref={acctFileRef}
+        type="file"
+        accept="application/json,.json"
+        onChange={onAcctFile}
+        style={{ display: 'block', marginBottom: '.75rem', color: 'var(--muted,#9aa0a6)', fontSize: '.85rem' }}
+      />
+      {acctBackup && (
+        <>
+          <input
+            type="text"
+            value={acctSearch}
+            onChange={(e) => setAcctSearch(e.target.value)}
+            placeholder="Search by name, email, or slug…"
+            style={{ width: '100%', maxWidth: 360, padding: '.5rem .7rem', borderRadius: 8, border: '1px solid rgba(255,255,255,.18)', background: 'rgba(0,0,0,.25)', color: '#fff', marginBottom: '.6rem' }}
+          />
+          <div style={{ maxHeight: 260, overflowY: 'auto', border: '1px solid rgba(255,255,255,.12)', borderRadius: 8 }}>
+            {acctList.length === 0 && <div style={{ padding: '.7rem', color: 'var(--muted,#9aa0a6)', fontSize: '.85rem' }}>No matches.</div>}
+            {acctList.map((u) => {
+              const picked = acctPicked?.id === u.id;
+              return (
+                <button
+                  key={u.id}
+                  type="button"
+                  onClick={() => { setAcctPicked(u); setAcctMsg(null); setAcctErr(null); }}
+                  style={{
+                    display: 'block', width: '100%', textAlign: 'left', padding: '.55rem .7rem',
+                    background: picked ? 'rgba(0,224,164,.14)' : 'transparent',
+                    border: 'none', borderBottom: '1px solid rgba(255,255,255,.06)',
+                    color: '#fff', cursor: 'pointer', fontSize: '.85rem',
+                  }}
+                >
+                  <strong>{u.name || '(no name)'}</strong>
+                  <span style={{ color: 'var(--muted,#9aa0a6)' }}> · {u.email || u.contact_email || '—'} · {u.role || '—'}</span>
+                </button>
+              );
+            })}
+          </div>
+          {acctPicked && (
+            <button
+              type="button"
+              onClick={doAccountRestore}
+              disabled={acctBusy}
+              className={styles.btn}
+              style={{ marginTop: '.85rem', opacity: acctBusy ? 0.5 : 1, background: '#c0392b', borderColor: '#c0392b' }}
+            >
+              {acctBusy ? 'Restoring…' : `⚠️ Restore "${acctPicked.name || acctPicked.email || acctPicked.id}"`}
+            </button>
+          )}
+        </>
+      )}
+      {acctMsg && <p style={okStyle}>{acctMsg}</p>}
+      {acctErr && <p style={errStyle}>{acctErr}</p>}
+
       {/* Good to know */}
       <div style={{ marginTop: '1.5rem', padding: '.9rem 1rem', border: '1px solid var(--border, rgba(255,255,255,.14))', borderRadius: 8, background: 'rgba(255,255,255,.03)' }}>
         <div style={{ fontSize: '.72rem', fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--muted, #9aa0a6)', marginBottom: '.4rem' }}>Good to know</div>
@@ -201,6 +353,9 @@ function triggerDownload(blob: Blob, name: string) {
   document.body.appendChild(a); a.click(); a.remove();
   URL.revokeObjectURL(url);
 }
+
+interface BackupUser { id: string; name?: string | null; email?: string | null; contact_email?: string | null; slug?: string | null; role?: string | null }
+interface BackupFile { meta: { format?: string; [k: string]: unknown }; tables: Record<string, unknown[]> }
 
 const hStyle: React.CSSProperties = { fontFamily: "'Bebas Neue', Impact, sans-serif", fontSize: '1.6rem', letterSpacing: '.03em', margin: '0 0 .5rem' };
 const pStyle: React.CSSProperties = { color: 'var(--muted, #9aa0a6)', fontSize: '.92rem', lineHeight: 1.5, margin: '0 0 1rem' };
