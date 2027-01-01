@@ -43,8 +43,28 @@ export default function BackupTab() {
     try {
       const res = await fetch('/api/admin/storage-manifest', { cache: 'no-store' });
       if (!res.ok) throw new Error(res.status === 403 ? 'Not authorized.' : `Couldn\u2019t list files (${res.status}).`);
-      const manifest = await res.json() as { count: number; total_bytes: number; truncated?: boolean; files: Array<{ path: string; publicUrl: string }> };
+      const manifest = await res.json() as {
+        count: number; total_bytes: number; truncated?: boolean;
+        accounts?: Record<string, { name: string | null; email: string | null; role: string | null }>;
+        files: Array<{ path: string; publicUrl: string }>;
+      };
       if (!manifest.files.length) { setFilesMsg('No files found in storage.'); return; }
+
+      // Rename each top-level folder (an account UUID) to a readable label so
+      // you can tell whose files are whose. "anthony-ligo__host__3f15f2/…".
+      const accounts = manifest.accounts || {};
+      const labelFor = (id: string): string => {
+        const a = accounts[id];
+        if (!a) return id; // not an account folder (leave as-is)
+        const base = (a.name || a.email || '').toString().trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'account';
+        return `${base}__${a.role || 'user'}__${id.slice(0, 6)}`;
+      };
+      const zipPath = (path: string): string => {
+        const slash = path.indexOf('/');
+        if (slash < 0) return path;
+        const head = path.slice(0, slash);
+        return `${labelFor(head)}/${path.slice(slash + 1)}`;
+      };
 
       const approxMb = (manifest.total_bytes / (1024 * 1024)).toFixed(0);
       if (!confirm(`Download ${manifest.count} files (~${approxMb} MB) and zip them in your browser? This can take a while for large buckets.`)) {
@@ -57,7 +77,7 @@ export default function BackupTab() {
       for (const f of manifest.files) {
         try {
           const r = await fetch(f.publicUrl, { cache: 'no-store' });
-          if (r.ok) zip.file(f.path, await r.blob());
+          if (r.ok) zip.file(zipPath(f.path), await r.blob());
         } catch { /* skip a file that won't fetch */ }
         done++;
         if (done % 5 === 0 || done === manifest.files.length) {
