@@ -50,15 +50,19 @@ export default function UsersTab({ role, users, emailMap, lastLoginMap, disabled
     // Phone: compare on digits only, so "9175551234", "(917) 555-1234" and
     // "917-555-1234" all match regardless of how either side is formatted.
     const qDigits = q.replace(/\D/g, '');
-    return users.filter((u) => {
+    return base.filter((u) => {
       const name = role === 'venue' ? (u.venue_name || u.name || '') : (u.name || '');
       const email = emailMap[u.id] || '';
       const slug = u.slug || '';
       const phone = u.phone || '';
+      const id = (u.id || '').toLowerCase();
       return name.toLowerCase().includes(q)
         || email.toLowerCase().includes(q)
         || slug.toLowerCase().includes(q)
         || phone.toLowerCase().includes(q)
+        // Match the account ID — lets you paste a UUID (or the short id from a
+        // backup folder name, e.g. "fbe900") to find whose account it is.
+        || id.includes(q)
         || (qDigits.length >= 3 && phone.replace(/\D/g, '').includes(qDigits));
     });
   }, [users, search, emailMap, role]);
