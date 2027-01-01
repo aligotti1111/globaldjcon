@@ -98,18 +98,48 @@ export default function GeneralTab({ state, onChange, activeTab, djType, email, 
     (t) => MOB_CAT_WEDDING_TYPES.includes(t.val) || MOB_CAT_MITZVAH_TYPES.includes(t.val)
   );
   const [newTypeLabel, setNewTypeLabel] = useState('');
-  function addCustomType() {
-    const label = newTypeLabel.trim();
+  const [newSpecialtyLabel, setNewSpecialtyLabel] = useState('');
+  const [addTypeError, setAddTypeError] = useState<string | null>(null);
+
+  // If an event type with this name already exists ANYWHERE — built-in (General
+  // or Specialty) or a custom one the DJ already added — return its key;
+  // otherwise null. Case- and space-insensitive, so "Birthday Parties",
+  // "birthday parties" and " Birthday Parties " all collide.
+  function findExistingType(label: string, key: string): string | null {
+    const l = label.trim().toLowerCase();
+    const k = key.toLowerCase();
+    const builtIn = MOBILE_EVENT_TYPES.find((t) => t.label.toLowerCase() === l || t.val.toLowerCase() === k);
+    if (builtIn) return builtIn.val;
+    const custom = state.customEventTypes.find((c) => c.label.trim().toLowerCase() === l || c.key.toLowerCase() === k);
+    if (custom) return custom.key;
+    return null;
+  }
+
+  // Add a typed-in event type into General or Specialty. Blocks duplicates with
+  // a visible message. If the name already exists in the OTHER section, it tells
+  // the DJ to drag the existing one into the section they're adding to, instead
+  // of letting the same name live in both.
+  function tryAddType(rawLabel: string, group: 'general' | 'specialty') {
+    const label = rawLabel.trim();
     if (!label) return;
     const key = makeCustomEventKey(label);
-    const dup = state.customEventTypes.some(
-      (c) => c.key === key || c.label.toLowerCase() === label.toLowerCase(),
-    );
-    if (!dup) {
-      onChange('customEventTypes', [...state.customEventTypes, { key, label }]);
-      onChange('mobileEvents', [...state.mobileEvents, key]); // auto-select the new type
+    const existingKey = findExistingType(label, key);
+    if (existingKey) {
+      const existingGroup = state.specialtyTypes.includes(existingKey) ? 'specialty' : 'general';
+      const where = (g: 'general' | 'specialty') => (g === 'specialty' ? 'Specialty' : 'General');
+      if (existingGroup === group) {
+        setAddTypeError(`"${label}" is already in ${where(group)}.`);
+      } else {
+        setAddTypeError(`"${label}" already exists in ${where(existingGroup)}. Drag it into ${where(group)} instead of adding it again.`);
+      }
+      return;
     }
+    onChange('customEventTypes', [...state.customEventTypes, { key, label }]);
+    onChange('mobileEvents', [...state.mobileEvents, key]); // auto-select the new type
+    if (group === 'specialty') onChange('specialtyTypes', [...state.specialtyTypes, key]);
     setNewTypeLabel('');
+    setNewSpecialtyLabel('');
+    setAddTypeError(null);
   }
   async function removeCustomType(key: string) {
     // A custom event type is one the DJ typed in themselves — deleting it drops
@@ -518,11 +548,11 @@ export default function GeneralTab({ state, onChange, activeTab, djType, email, 
                 <span aria-hidden="true" style={{ color: 'var(--neon)', marginRight: 10, fontSize: '1rem', lineHeight: 1 }}>+</span>
                 <input
                   value={newTypeLabel}
-                  onChange={(e) => setNewTypeLabel(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addCustomType(); } }}
-                  onBlur={() => { if (newTypeLabel.trim()) addCustomType(); }}
+                  onChange={(e) => { setNewTypeLabel(e.target.value); setAddTypeError(null); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); tryAddType(newTypeLabel, 'general'); } }}
+                  onBlur={() => { if (newTypeLabel.trim()) tryAddType(newTypeLabel, 'general'); }}
                   placeholder="Add event type"
-                  aria-label="Add event type"
+                  aria-label="Add general event type"
                   style={{ flex: 1, background: 'transparent', border: 'none', color: '#fff', fontSize: '.8rem', outline: 'none' }}
                 />
               </div>
@@ -536,10 +566,28 @@ export default function GeneralTab({ state, onChange, activeTab, djType, email, 
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => { e.preventDefault(); const k = e.dataTransfer.getData('text/plain'); if (k) moveToGroup(k, 'specialty'); }}
             >
-              {specialtyGroup.length > 0
-                ? specialtyGroup.map(renderDraggableTile)
-                : <span style={{ color: 'var(--muted)', fontSize: '.72rem', padding: '.4rem .2rem' }}>Drag events here to price them on their own.</span>}
+              {specialtyGroup.map(renderDraggableTile)}
+              {specialtyGroup.length === 0 && (
+                <span style={{ color: 'var(--muted)', fontSize: '.72rem', padding: '.4rem .2rem' }}>Drag events here, or type one below, to price them on their own.</span>
+              )}
+              {/* Inline "add a specialty event" box — same as General's, but the
+                  new type lands in Specialty (its own pricing). */}
+              <div style={{ display: 'flex', alignItems: 'center', padding: '.45rem .7rem', background: 'rgba(0,240,255,.04)', border: '1px dashed var(--neon)', borderRadius: 6, fontSize: '.8rem' }}>
+                <span aria-hidden="true" style={{ color: 'var(--neon)', marginRight: 10, fontSize: '1rem', lineHeight: 1 }}>+</span>
+                <input
+                  value={newSpecialtyLabel}
+                  onChange={(e) => { setNewSpecialtyLabel(e.target.value); setAddTypeError(null); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); tryAddType(newSpecialtyLabel, 'specialty'); } }}
+                  onBlur={() => { if (newSpecialtyLabel.trim()) tryAddType(newSpecialtyLabel, 'specialty'); }}
+                  placeholder="Add specialty event type"
+                  aria-label="Add specialty event type"
+                  style={{ flex: 1, background: 'transparent', border: 'none', color: '#fff', fontSize: '.8rem', outline: 'none' }}
+                />
+              </div>
             </div>
+            {addTypeError && (
+              <p style={{ margin: '.5rem 0 0', color: '#f3899a', fontSize: '.72rem', lineHeight: 1.45 }}>{addTypeError}</p>
+            )}
             {/* Its own Save, INSIDE the box — lights up when you add, move, or
                 toggle a type. */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '.8rem', marginTop: '.75rem' }}>
