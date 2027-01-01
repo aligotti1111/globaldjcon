@@ -101,16 +101,40 @@ export default function GeneralTab({ state, onChange, activeTab, djType, email, 
   const [newSpecialtyLabel, setNewSpecialtyLabel] = useState('');
   const [addTypeError, setAddTypeError] = useState<string | null>(null);
 
-  // If an event type with this name already exists ANYWHERE — built-in (General
-  // or Specialty) or a custom one the DJ already added — return its key;
-  // otherwise null. Case- and space-insensitive, so "Birthday Parties",
-  // "birthday parties" and " Birthday Parties " all collide.
+  // Normalize a name for duplicate-detection so near-duplicates collide:
+  //  - lowercase, punctuation removed
+  //  - generic trailing words stripped ("events", "party", "parties", …) so
+  //    "Corporate Events", "Corporate Parties" and "Corporate" all reduce to
+  //    "corporate"
+  //  - spaces removed and a trailing "s" dropped, so "Graduation"/"Graduations"
+  //    and "Sweet 16"/"Sweet 16s" also match.
+  // This is heuristic: it catches the common "same event, different wording"
+  // cases, not every synonym (e.g. "Party" vs "Bash" stay distinct).
+  function normName(s: string): string {
+    let n = s.trim().toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+    const noise = ['events', 'event', 'parties', 'party', 'celebrations', 'celebration', 'gala', 'galas', 'bash', 'bashes', 'night', 'nights'];
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const w of noise) {
+        if (n.endsWith(' ' + w) && n.length > w.length + 1) {
+          n = n.slice(0, -(w.length + 1)).trim();
+          changed = true;
+        }
+      }
+    }
+    return n.replace(/\s+/g, '').replace(/s$/, '');
+  }
+
+  // If an event type whose name matches (after normalization) already exists
+  // ANYWHERE — built-in (General or Specialty) or a custom one the DJ added —
+  // return its key; otherwise null.
   function findExistingType(label: string, key: string): string | null {
-    const l = label.trim().toLowerCase();
+    const n = normName(label);
     const k = key.toLowerCase();
-    const builtIn = MOBILE_EVENT_TYPES.find((t) => t.label.toLowerCase() === l || t.val.toLowerCase() === k);
+    const builtIn = MOBILE_EVENT_TYPES.find((t) => normName(t.label) === n || t.val.toLowerCase() === k);
     if (builtIn) return builtIn.val;
-    const custom = state.customEventTypes.find((c) => c.label.trim().toLowerCase() === l || c.key.toLowerCase() === k);
+    const custom = state.customEventTypes.find((c) => normName(c.label) === n || c.key.toLowerCase() === k);
     if (custom) return custom.key;
     return null;
   }
