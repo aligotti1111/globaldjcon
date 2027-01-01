@@ -1950,7 +1950,7 @@ export default function MobileBookingForm({
                           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setAddonZoom(addon.photo || null); } }}
                           style={{ position: 'relative', width: 52, height: 52, flex: '0 0 auto', borderRadius: 8, cursor: 'zoom-in', overflow: 'hidden', display: 'inline-flex' }}
                         >
-                          <video src={addon.photo} muted playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                          <video src={addon.photo} muted playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onLoadedMetadata={(e) => { const v = e.currentTarget; try { if (v.currentTime < 0.1) v.currentTime = 0.1; } catch { /* ignore */ } }} />
                           <span aria-hidden style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
                             <span style={{ width: 18, height: 18, borderRadius: '50%', background: 'rgba(0,0,0,.55)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                               <svg width="9" height="9" viewBox="0 0 24 24" fill="#fff"><polygon points="6 4 20 12 6 20" /></svg>
@@ -2368,7 +2368,7 @@ export default function MobileBookingForm({
                       onClick={() => setPhotoLightboxUrl((cur) => cur ? { ...cur, active: i } : cur)}
                     >
                       {isVideoUrl(p) ? (
-                        <video src={p} muted playsInline preload="metadata" />
+                        <video src={p} muted playsInline preload="metadata" onLoadedMetadata={(e) => { const v = e.currentTarget; try { if (v.currentTime < 0.1) v.currentTime = 0.1; } catch { /* ignore */ } }} />
                       ) : (
                         /* eslint-disable-next-line @next/next/no-img-element */
                         <img src={p} alt={`Photo ${i + 1}`} />
@@ -2708,7 +2708,7 @@ function PackagesSection({
                               onClick={(e) => { e.stopPropagation(); onPhotoClick(photos, details || '', pi); }}
                               style={{ position: 'relative', display: 'inline-flex', cursor: 'pointer' }}
                             >
-                              <video src={p} muted playsInline preload="metadata" style={thumbStyle} />
+                              <video src={p} muted playsInline preload="metadata" style={thumbStyle} onLoadedMetadata={(e) => { const v = e.currentTarget; try { if (v.currentTime < 0.1) v.currentTime = 0.1; } catch { /* ignore */ } }} />
                               <span aria-hidden style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
                                 <span style={{ width: 20, height: 20, borderRadius: '50%', background: 'rgba(0,0,0,.55)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                   <svg width="10" height="10" viewBox="0 0 24 24" fill="#fff"><polygon points="6 4 20 12 6 20" /></svg>
