@@ -371,7 +371,15 @@ function AddonCard({
             <div className={styles.photoSlot}>
               <div className={styles.photoPreviewWrap}>
                 {isVideoUrl(addon.photo) ? (
-                  <video src={addon.photo} className={styles.photoSlotImg} muted playsInline preload="metadata" />
+                  <video
+                    src={addon.photo}
+                    className={styles.photoSlotImg}
+                    muted
+                    playsInline
+                    controls
+                    preload="metadata"
+                    onLoadedMetadata={(e) => { const v = e.currentTarget; try { if (v.currentTime < 0.1) v.currentTime = 0.1; } catch { /* ignore */ } }}
+                  />
                 ) : (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img src={addon.photo} alt="Add-on photo" className={styles.photoSlotImg} />
