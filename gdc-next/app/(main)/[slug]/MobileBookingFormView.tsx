@@ -42,6 +42,7 @@ import {
 } from './bookingSettings';
 import { mobEventLabel, parseCustomEventTypes } from '@/lib/constants';
 import { readBookingPrefill, saveBookingPrefill, clearBookingPrefill, prefillSummary } from '@/lib/bookingPrefill';
+import { isVideoUrl } from '@/lib/mediaUrl';
 import {
   MOB_EVENT_TYPE_LABELS,
   EVENT_SUBFIELDS,
@@ -1939,15 +1940,34 @@ export default function MobileBookingForm({
                     }}
                   >
                     {addon.photo && (
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        aria-label="Expand photo"
-                        title="Tap to expand"
-                        onClick={(e) => { e.stopPropagation(); setAddonZoom(addon.photo || null); }}
-                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setAddonZoom(addon.photo || null); } }}
-                        style={{ width: 52, height: 52, flex: '0 0 auto', borderRadius: 8, cursor: 'zoom-in', background: `center/cover no-repeat url(${addon.photo})` }}
-                      />
+                      isVideoUrl(addon.photo) ? (
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          aria-label="Expand video"
+                          title="Tap to play"
+                          onClick={(e) => { e.stopPropagation(); setAddonZoom(addon.photo || null); }}
+                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setAddonZoom(addon.photo || null); } }}
+                          style={{ position: 'relative', width: 52, height: 52, flex: '0 0 auto', borderRadius: 8, cursor: 'zoom-in', overflow: 'hidden', display: 'inline-flex' }}
+                        >
+                          <video src={addon.photo} muted playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                          <span aria-hidden style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
+                            <span style={{ width: 18, height: 18, borderRadius: '50%', background: 'rgba(0,0,0,.55)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                              <svg width="9" height="9" viewBox="0 0 24 24" fill="#fff"><polygon points="6 4 20 12 6 20" /></svg>
+                            </span>
+                          </span>
+                        </span>
+                      ) : (
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          aria-label="Expand photo"
+                          title="Tap to expand"
+                          onClick={(e) => { e.stopPropagation(); setAddonZoom(addon.photo || null); }}
+                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setAddonZoom(addon.photo || null); } }}
+                          style={{ width: 52, height: 52, flex: '0 0 auto', borderRadius: 8, cursor: 'zoom-in', background: `center/cover no-repeat url(${addon.photo})` }}
+                        />
+                      )
                     )}
                     <span style={{ flex: 1, minWidth: 0 }}>
                       <span style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
@@ -1984,13 +2004,24 @@ export default function MobileBookingForm({
               display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, cursor: 'zoom-out',
             }}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={addonZoom}
-              alt="Add-on"
-              onClick={(e) => e.stopPropagation()}
-              style={{ maxWidth: '92vw', maxHeight: '88vh', borderRadius: 12, objectFit: 'contain', boxShadow: '0 10px 40px rgba(0,0,0,.6)' }}
-            />
+            {isVideoUrl(addonZoom) ? (
+              <video
+                src={addonZoom}
+                controls
+                autoPlay
+                playsInline
+                onClick={(e) => e.stopPropagation()}
+                style={{ maxWidth: '92vw', maxHeight: '88vh', borderRadius: 12, objectFit: 'contain', boxShadow: '0 10px 40px rgba(0,0,0,.6)' }}
+              />
+            ) : (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={addonZoom}
+                alt="Add-on"
+                onClick={(e) => e.stopPropagation()}
+                style={{ maxWidth: '92vw', maxHeight: '88vh', borderRadius: 12, objectFit: 'contain', boxShadow: '0 10px 40px rgba(0,0,0,.6)' }}
+              />
+            )}
             <button
               type="button"
               onClick={() => setAddonZoom(null)}
@@ -2298,6 +2329,17 @@ export default function MobileBookingForm({
                   </>
                 )}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
+                {isVideoUrl(photoLightboxUrl.photos[photoLightboxUrl.active]) ? (
+                <video
+                  src={photoLightboxUrl.photos[photoLightboxUrl.active]}
+                  controls
+                  autoPlay
+                  playsInline
+                  onClick={(e) => e.stopPropagation()}
+                  className={styles.photoLightboxImg}
+                />
+                ) : (
+                <>
                 <img
                   src={photoLightboxUrl.photos[photoLightboxUrl.active]}
                   alt="Package preview"
@@ -2313,6 +2355,8 @@ export default function MobileBookingForm({
                   onClick={(e) => { e.stopPropagation(); setLbZoom((z) => !z); }}
                   style={{ position: 'absolute', right: 8, bottom: 8, zIndex: 3, padding: '.35rem .6rem', borderRadius: 8, border: 'none', background: 'rgba(0,0,0,.6)', color: '#fff', fontSize: '.9rem', cursor: 'pointer' }}
                 >{lbZoom ? '−' : '+'}</button>
+                </>
+                )}
               </div>
               {photoLightboxUrl.photos.length > 1 && (
                 <div className={styles.photoLightboxThumbs}>
@@ -2323,8 +2367,12 @@ export default function MobileBookingForm({
                       className={`${styles.photoLightboxThumb} ${i === photoLightboxUrl.active ? styles.photoLightboxThumbActive : ''}`}
                       onClick={() => setPhotoLightboxUrl((cur) => cur ? { ...cur, active: i } : cur)}
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={p} alt={`Photo ${i + 1}`} />
+                      {isVideoUrl(p) ? (
+                        <video src={p} muted playsInline preload="metadata" />
+                      ) : (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img src={p} alt={`Photo ${i + 1}`} />
+                      )}
                     </button>
                   ))}
                 </div>
@@ -2651,16 +2699,35 @@ function PackagesSection({
                   </div>
                   {photos && photos.length > 0 && (
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-                      {photos.map((p, pi) => (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img
-                          key={pi}
-                          src={p}
-                          alt=""
-                          onClick={(e) => { e.stopPropagation(); onPhotoClick(photos, details || '', pi); }}
-                          style={{ width: 54, height: 54, objectFit: 'cover', borderRadius: 6, cursor: 'pointer', border: '1px solid var(--border, rgba(255,255,255,.18))' }}
-                        />
-                      ))}
+                      {photos.map((p, pi) => {
+                        const thumbStyle: React.CSSProperties = { width: 54, height: 54, objectFit: 'cover', borderRadius: 6, cursor: 'pointer', border: '1px solid var(--border, rgba(255,255,255,.18))' };
+                        if (isVideoUrl(p)) {
+                          return (
+                            <span
+                              key={pi}
+                              onClick={(e) => { e.stopPropagation(); onPhotoClick(photos, details || '', pi); }}
+                              style={{ position: 'relative', display: 'inline-flex', cursor: 'pointer' }}
+                            >
+                              <video src={p} muted playsInline preload="metadata" style={thumbStyle} />
+                              <span aria-hidden style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
+                                <span style={{ width: 20, height: 20, borderRadius: '50%', background: 'rgba(0,0,0,.55)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                  <svg width="10" height="10" viewBox="0 0 24 24" fill="#fff"><polygon points="6 4 20 12 6 20" /></svg>
+                                </span>
+                              </span>
+                            </span>
+                          );
+                        }
+                        return (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            key={pi}
+                            src={p}
+                            alt=""
+                            onClick={(e) => { e.stopPropagation(); onPhotoClick(photos, details || '', pi); }}
+                            style={thumbStyle}
+                          />
+                        );
+                      })}
                     </div>
                   )}
                 </div>
