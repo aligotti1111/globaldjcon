@@ -38,7 +38,7 @@ import styles from './login.module.css';
 const ADMIN_EMAIL = 'info@globaldjconnect.com';
 
 /** Which screen the form is showing. */
-type Step = 'identify' | 'password' | 'code';
+type Step = 'identify' | 'password' | 'code' | 'mfa';
 
 interface Lookup {
   kind: 'email' | 'phone';
@@ -84,6 +84,14 @@ function LoginForm() {
   const [reactivated, setReactivated] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Two-factor step-up. When the signed-in session is aal1 but a verified TOTP
+  // factor exists, we hold here until the 6-digit code is verified (aal2).
+  // mfaPending keeps the already-signed-in auto-redirect from firing on the
+  // half-authenticated session and skipping the second factor.
+  const [mfaPending, setMfaPending] = useState(false);
+  const [mfaFactorId, setMfaFactorId] = useState<string | null>(null);
+  const [mfaChallengeId, setMfaChallengeId] = useState<string | null>(null);
+  const [mfaEmail, setMfaEmail] = useState<string | null>(null);
   // Seconds until "Resend" becomes available again. Stops someone spamming
   // the button and burning SMS credit a digit at a time.
   const [resendIn, setResendIn] = useState(0);
@@ -134,6 +142,9 @@ function LoginForm() {
     // this redirect would otherwise abort mid-flight, leaving a deleted account
     // flagged).
     if (submitting) return;
+    // A verified session exists at aal1 while the second factor is still
+    // outstanding. Do NOT redirect — finishing 2FA owns the navigation.
+    if (mfaPending) return;
     const hash = typeof window !== 'undefined' ? window.location.hash : '';
     const hasAccessToken = hash.includes('access_token');
     const isConfirmed = searchParams.get('confirmed') === '1';
@@ -144,7 +155,7 @@ function LoginForm() {
       const safeDest = (isAdminDest && !userIsAdmin) ? '/' : destination;
       window.location.replace(safeDest);
     }
-  }, [user, authLoading, searchParams, destination, submitting]);
+  }, [user, authLoading, searchParams, destination, submitting, mfaPending]);
 
   // ── Post-email-confirmation handling ────────────────────────────────────
   // Two URL patterns can land here from a verification flow:
@@ -214,6 +225,63 @@ function LoginForm() {
     const isAdminUser = (emailUsed || '').toLowerCase() === ADMIN_EMAIL;
     const explicitDest = (destination && destination !== '/') ? destination : null;
     window.location.href = explicitDest || (isAdminUser ? '/admin' : '/');
+  }
+
+  /**
+   * Bridge between "a session now exists" and finish(). If the account has a
+   * verified authenticator factor, Supabase puts the fresh session at aal1 and
+   * reports that aal2 is available — we hold the user on a code step until they
+   * prove the second factor. Otherwise we go straight through.
+   */
+  async function proceed(emailUsed: string | null) {
+    try {
+      const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
+        const { data: factors } = await supabase.auth.mfa.listFactors();
+        const totp = (factors?.totp || []).find((f) => f.status === 'verified') || factors?.totp?.[0];
+        if (totp) {
+          const { data: ch, error: cErr } = await supabase.auth.mfa.challenge({ factorId: totp.id });
+          if (cErr) throw cErr;
+          setMfaEmail(emailUsed);
+          setMfaFactorId(totp.id);
+          setMfaChallengeId(ch.id);
+          setMfaPending(true);
+          setCode('');
+          setStep('mfa');
+          setSubmitting(false);
+          return;
+        }
+      }
+    } catch {
+      // If the AAL check fails for any reason, fall through to finish() rather
+      // than lock the user out — they still have a valid (aal1) session.
+    }
+    await finish(emailUsed);
+  }
+
+  async function handleMfaSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!mfaFactorId || !mfaChallengeId) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      const { error: vErr } = await supabase.auth.mfa.verify({
+        factorId: mfaFactorId,
+        challengeId: mfaChallengeId,
+        code: code.trim(),
+      });
+      if (vErr) throw new Error('That code is invalid or has expired. Check your authenticator app and enter the current 6-digit code.');
+      setMfaPending(false);
+      await finish(mfaEmail);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Verification failed');
+      // Re-issue a fresh challenge so the next attempt has a live one.
+      try {
+        const { data: ch } = await supabase.auth.mfa.challenge({ factorId: mfaFactorId });
+        if (ch?.id) setMfaChallengeId(ch.id);
+      } catch { /* keep the old challenge */ }
+      setSubmitting(false);
+    }
   }
 
   /** Ask the server who this identifier belongs to, then show the right step. */
@@ -320,7 +388,7 @@ function LoginForm() {
         throw authError;
       }
       if (!data?.session) throw new Error('Login failed. Please try again.');
-      await finish(trimmedEmail);
+      await proceed(trimmedEmail);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
       setSubmitting(false);
@@ -346,7 +414,7 @@ function LoginForm() {
         throw new Error('That code is invalid or has expired. Double-check it, or send yourself a new one.');
       }
       if (!data?.session) throw new Error('Login failed. Please try again.');
-      await finish(data.user?.email || null);
+      await proceed(data.user?.email || null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
       setSubmitting(false);
@@ -359,6 +427,10 @@ function LoginForm() {
     setCode('');
     setPassword('');
     setError(null);
+    setMfaPending(false);
+    setMfaFactorId(null);
+    setMfaChallengeId(null);
+    setMfaEmail(null);
   }
 
   return (
@@ -586,6 +658,51 @@ function LoginForm() {
                 Use something else
               </button>
             </div>
+          </form>
+        )}
+
+        {/* ── STEP 3 — two-factor (only when a verified TOTP factor exists) ── */}
+        {step === 'mfa' && (
+          <form onSubmit={handleMfaSubmit}>
+            <p style={{ color: 'var(--muted, #8a8aa0)', fontSize: '.85rem', marginBottom: '1rem' }}>
+              Two-factor authentication is on for this account. Enter the current
+              6-digit code from your authenticator app.
+            </p>
+
+            <div className={styles.formGroup}>
+              <label htmlFor="mfacode">Authentication Code</label>
+              <input
+                id="mfacode"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={6}
+                placeholder="123456"
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                required
+                autoComplete="one-time-code"
+                autoFocus
+                style={{ letterSpacing: '.4em', fontSize: '1.1rem', textAlign: 'center' }}
+              />
+            </div>
+
+            <button type="submit" className={styles.submitBtn} disabled={submitting || code.length < 6}>
+              {submitting ? 'Verifying…' : 'Verify'}
+            </button>
+
+            <button
+              type="button"
+              onClick={async () => { await supabase.auth.signOut().catch(() => {}); reset(); }}
+              style={{
+                display: 'block', width: '100%', marginTop: '.75rem',
+                background: 'none', border: 'none', padding: '.4rem',
+                color: 'var(--muted, #8a8aa0)', fontWeight: 700,
+                fontSize: '.82rem', cursor: 'pointer',
+              }}
+            >
+              Cancel
+            </button>
           </form>
         )}
 
