@@ -18,6 +18,7 @@ import RichTextEditor from './RichTextEditor';
 import { useConfirm } from '@/components/ConfirmModal';
 import type { MobAddon } from '@/app/(main)/[slug]/bookingSettings';
 import { currencySymbol } from '@/lib/constants';
+import { isVideoUrl, validateMediaFile } from '@/lib/mediaUrl';
 
 // An add-on that was STARTED but never finished: it has some content (a title,
 // a description or a photo) yet isn't a valid, activated extra (needs a title
@@ -231,12 +232,18 @@ function AddonCard({
   async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    const mediaErr = validateMediaFile(file);
+    if (mediaErr) {
+      setUploadStatus({ kind: 'error', msg: '✗ ' + mediaErr });
+      if (fileRef.current) fileRef.current.value = '';
+      return;
+    }
     setUploadStatus({ kind: 'uploading', msg: 'Uploading…' });
     try {
       const supabase = createClient();
       const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
       const path = `${userId}/addons/addon_${idx}_${Date.now()}.${ext}`;
-      const { error: uploadErr } = await supabase.storage.from('avatars').upload(path, file, { upsert: true });
+      const { error: uploadErr } = await supabase.storage.from('avatars').upload(path, file, { upsert: true, contentType: file.type || undefined });
       if (uploadErr) throw uploadErr;
       const { data: pubData } = supabase.storage.from('avatars').getPublicUrl(path);
       onChange({ photo: `${pubData.publicUrl}?t=${Date.now()}` });
@@ -363,15 +370,19 @@ function AddonCard({
           {addon.photo ? (
             <div className={styles.photoSlot}>
               <div className={styles.photoPreviewWrap}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={addon.photo} alt="Add-on photo" className={styles.photoSlotImg} />
+                {isVideoUrl(addon.photo) ? (
+                  <video src={addon.photo} className={styles.photoSlotImg} muted playsInline preload="metadata" />
+                ) : (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img src={addon.photo} alt="Add-on photo" className={styles.photoSlotImg} />
+                )}
                 <div className={styles.photoIconActions}>
-                  <label className={styles.photoIconBtn} title="Replace photo">
+                  <label className={styles.photoIconBtn} title="Replace photo or video">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M12 20h9" />
                       <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
                     </svg>
-                    <input ref={fileRef} type="file" accept="image/*" onChange={handlePhotoUpload} style={{ display: 'none' }} />
+                    <input ref={fileRef} type="file" accept="image/*,video/mp4" onChange={handlePhotoUpload} style={{ display: 'none' }} />
                   </label>
                   <button type="button" onClick={() => onChange({ photo: '' })} className={styles.photoIconBtn} title="Delete photo">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -385,10 +396,10 @@ function AddonCard({
           ) : (
             <div className={styles.photoSlot}>
               <label className={styles.photoSlotEmpty}>
-                <input ref={fileRef} type="file" accept="image/*" onChange={handlePhotoUpload} style={{ display: 'none' }} />
+                <input ref={fileRef} type="file" accept="image/*,video/mp4" onChange={handlePhotoUpload} style={{ display: 'none' }} />
                 <span className={styles.photoSlotPlus}>+</span>
-                <span className={styles.photoSlotHint}>Add photo</span>
-                <span className={styles.photoSlotSize}>1000&times;1000px</span>
+                <span className={styles.photoSlotHint}>Add photo or video</span>
+                <span className={styles.photoSlotSize}>Image or MP4 · 30MB</span>
               </label>
             </div>
           )}
