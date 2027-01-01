@@ -639,7 +639,7 @@ export default function PackageEditor({
             );
           })()}
         </div>
-        <div className={styles.photoAreaHint}>Add up to 4 photos</div>
+        <div className={styles.photoAreaHint}>Add up to 4 photos or videos (MP4, 30MB each)</div>
         {uploadStatus.kind !== 'idle' && (
           <div
             className={`${styles.uploadStatus} ${
