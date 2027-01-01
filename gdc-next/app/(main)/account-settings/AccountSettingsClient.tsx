@@ -1035,6 +1035,21 @@ export default function AccountSettingsClient({
           the section shows an upsell for lower tiers. DJ owners only. */}
       {isDj && !isTeammate && <BookingBotSection />}
 
+      {/* Two-factor authentication — optional for everyone, required for the
+          platform admin. Full manage flow lives on its own /security page. */}
+      {!isTeammate && (
+        <div className={styles.card}>
+          <h2>Security</h2>
+          <p className={styles.cardHint}>
+            Add two-factor authentication (an authenticator-app code) for an extra
+            layer of protection at login.
+          </p>
+          <Link href="/security" className={styles.saveBtn} style={{ display: 'inline-block', textDecoration: 'none' }}>
+            Manage two-factor authentication
+          </Link>
+        </div>
+      )}
+
       {/* Self-service delete for HOST / VENUE accounts — same 90-day soft-delete
           flow DJs get (password + type DELETE, reactivate-on-login). Teammates
           keep their own simpler delete below. */}
