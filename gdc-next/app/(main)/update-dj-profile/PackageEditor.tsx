@@ -586,7 +586,17 @@ export default function PackageEditor({
               <div key={slot} className={styles.photoSlot}>
                 <div className={styles.photoPreviewWrap}>
                   {isVideoUrl(url) ? (
-                    <video src={url} className={styles.photoSlotImg} muted playsInline preload="metadata" />
+                    <video
+                      src={url}
+                      className={styles.photoSlotImg}
+                      muted
+                      playsInline
+                      controls
+                      preload="metadata"
+                      // Seek a hair past 0 so the browser paints a real first
+                      // frame as the thumbnail instead of a black rectangle.
+                      onLoadedMetadata={(e) => { const v = e.currentTarget; try { if (v.currentTime < 0.1) v.currentTime = 0.1; } catch { /* ignore */ } }}
+                    />
                   ) : (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img src={url} alt={slot === 0 ? 'Main package photo' : `Package photo ${slot + 1}`} className={styles.photoSlotImg} />
