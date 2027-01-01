@@ -17,6 +17,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useConfirm } from '@/components/ConfirmModal';
 import type { MobilePackage } from '@/app/(main)/[slug]/bookingSettings';
 import { currencySymbol } from '@/lib/constants';
+import { isVideoUrl, validateMediaFile } from '@/lib/mediaUrl';
 
 const PKG_SETUP_HOURS = ['1', '2', '3', '4', '5'];
 
@@ -226,7 +227,12 @@ export default function PackageEditor({
 
   async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>, slot: number) {
     const file = e.target.files?.[0];
+    // Reset the input so re-picking the same file fires onChange again.
+    e.target.value = '';
     if (!file) return;
+    // Videos must be MP4 and within the 30 MB cap; images keep existing rules.
+    const mediaErr = validateMediaFile(file);
+    if (mediaErr) { setUploadStatus({ kind: 'error', msg: '✗ ' + mediaErr }); return; }
     setUploadStatus({ kind: 'uploading', msg: 'Uploading...' });
     try {
       const supabase = createClient();
@@ -234,7 +240,7 @@ export default function PackageEditor({
       const path = `${userId}/packages/pkg_${cat}_${idx}_${slot}_${Date.now()}.${ext}`;
       const { error: uploadErr } = await supabase.storage
         .from('avatars')
-        .upload(path, file, { upsert: true });
+        .upload(path, file, { upsert: true, contentType: file.type || undefined });
       if (uploadErr) throw uploadErr;
       const { data: pubData } = supabase.storage.from('avatars').getPublicUrl(path);
       const publicUrl = `${pubData.publicUrl}?t=${Date.now()}`;
@@ -579,15 +585,19 @@ export default function PackageEditor({
             return (
               <div key={slot} className={styles.photoSlot}>
                 <div className={styles.photoPreviewWrap}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={url} alt={slot === 0 ? 'Main package photo' : `Package photo ${slot + 1}`} className={styles.photoSlotImg} />
+                  {isVideoUrl(url) ? (
+                    <video src={url} className={styles.photoSlotImg} muted playsInline preload="metadata" />
+                  ) : (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img src={url} alt={slot === 0 ? 'Main package photo' : `Package photo ${slot + 1}`} className={styles.photoSlotImg} />
+                  )}
                   <div className={styles.photoIconActions}>
-                    <label className={styles.photoIconBtn} title="Replace photo">
+                    <label className={styles.photoIconBtn} title="Replace photo or video">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M12 20h9" />
                         <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
                       </svg>
-                      <input type="file" accept="image/*" onChange={(e) => handlePhotoUpload(e, slot)} style={{ display: 'none' }} />
+                      <input type="file" accept="image/*,video/mp4" onChange={(e) => handlePhotoUpload(e, slot)} style={{ display: 'none' }} />
                     </label>
                     <button type="button" onClick={() => removePhoto(slot)} className={styles.photoIconBtn} title="Delete photo">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -614,14 +624,14 @@ export default function PackageEditor({
               <div className={styles.photoSlot}>
                 {isFirst ? (
                   <label className={styles.photoSlotEmpty}>
-                    <input type="file" accept="image/*" onChange={(e) => handlePhotoUpload(e, nextSlot)} style={{ display: 'none' }} />
+                    <input type="file" accept="image/*,video/mp4" onChange={(e) => handlePhotoUpload(e, nextSlot)} style={{ display: 'none' }} />
                     <span className={styles.photoSlotPlus}>+</span>
-                    <span className={styles.photoSlotHint}>Add photo</span>
-                    <span className={styles.photoSlotSize}>1000&times;1000px</span>
+                    <span className={styles.photoSlotHint}>Add photo or video</span>
+                    <span className={styles.photoSlotSize}>Image or MP4 · 30MB</span>
                   </label>
                 ) : (
-                  <label className={styles.photoSlotAddBare} title="Add photo">
-                    <input type="file" accept="image/*" onChange={(e) => handlePhotoUpload(e, nextSlot)} style={{ display: 'none' }} />
+                  <label className={styles.photoSlotAddBare} title="Add photo or video">
+                    <input type="file" accept="image/*,video/mp4" onChange={(e) => handlePhotoUpload(e, nextSlot)} style={{ display: 'none' }} />
                     <span className={styles.photoSlotPlusBare}>+</span>
                   </label>
                 )}
