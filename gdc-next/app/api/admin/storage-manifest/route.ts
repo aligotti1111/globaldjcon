@@ -56,6 +56,20 @@ export async function GET() {
     if (truncated) break;
   }
 
+  // Map account id → a readable label, so the client can name each folder by
+  // the DJ instead of a raw UUID. Storage paths are <userId>/<…>, so the first
+  // path segment is the account id.
+  const accounts: Record<string, { name: string | null; email: string | null; role: string | null }> = {};
+  try {
+    const { data } = await admin
+      .from('users')
+      .select('id, name, email, contact_email, role')
+      .limit(5000);
+    for (const u of (data || []) as Array<{ id: string; name: string | null; email: string | null; contact_email: string | null; role: string | null }>) {
+      accounts[u.id] = { name: u.name, email: u.email || u.contact_email, role: u.role };
+    }
+  } catch { /* labels are a nicety — omit if the read fails */ }
+
   const totalBytes = files.reduce((n, f) => n + (f.size || 0), 0);
   return NextResponse.json({
     bucket: BUCKET,
@@ -63,6 +77,7 @@ export async function GET() {
     count: files.length,
     total_bytes: totalBytes,
     ...(truncated ? { truncated: true, cap: MAX_FILES } : {}),
+    accounts,
     files,
   });
 }
