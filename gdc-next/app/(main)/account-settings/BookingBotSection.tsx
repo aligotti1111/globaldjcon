@@ -202,6 +202,9 @@ export default function BookingBotSection() {
                   Answer the questions your clients ask most. The assistant uses your answers to reply.
                   Fill in what applies and skip the rest — all optional.
                 </p>
+                {/* Mute the example placeholders so they read as hints, not as
+                    filled-in answers. */}
+                <style>{`.botTrainField::placeholder{color:rgba(255,255,255,.32);opacity:1;}`}</style>
 
                 {trainingQuestionsFor(djType).map((q) => (
                   <div key={q.key} style={{ marginBottom: '.9rem' }}>
@@ -214,6 +217,7 @@ export default function BookingBotSection() {
                       maxLength={BOT_TRAINING_ANSWER_MAX}
                       onChange={(e) => setAnswers((prev) => ({ ...prev, [q.key]: e.target.value.slice(0, BOT_TRAINING_ANSWER_MAX) }))}
                       placeholder={q.placeholder}
+                      className="botTrainField"
                       style={{
                         width: '100%', boxSizing: 'border-box',
                         background: '#15151c', color: '#eaeaf0',
@@ -234,6 +238,7 @@ export default function BookingBotSection() {
                     maxLength={BOT_TRAINING_EXTRA_MAX}
                     rows={3}
                     placeholder="e.g. We bring backup equipment to every event and can MC in English and Spanish."
+                    className="botTrainField"
                     style={{
                       width: '100%', boxSizing: 'border-box', resize: 'vertical',
                       background: '#15151c', color: '#eaeaf0',
