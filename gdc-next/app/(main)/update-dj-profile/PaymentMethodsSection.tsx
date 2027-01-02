@@ -1822,19 +1822,10 @@ export default function PaymentMethodsSection({ userId, currency, onDirtyChange,
                   )}
                   <div style={{ opacity: paypalManualDisabled ? 0.45 : 1 }}>
                     <div style={{ display: 'block', fontFamily: "'Bebas Neue', Impact, sans-serif", fontSize: '1.15rem', fontWeight: 400, letterSpacing: '.05em', textTransform: 'uppercase', lineHeight: 1.1, padding: '.35rem .8rem', background: 'linear-gradient(90deg, rgba(10,155,134,.9), rgba(10,155,134,.1))', color: '#eafff8', borderRadius: 6, margin: '0 0 .6rem' }}>{SHOW_PAYPAL_CONNECT ? 'Option 2 — ' : ''}Enter your PayPal.me link or PayPal Email Address</div>
-                    {paypalManualDisabled ? (
+                    {paypalManualDisabled && (
                       <p style={{ margin: '0 0 .6rem', fontSize: '.8rem', color: 'var(--neon)', lineHeight: 1.55 }}>
                         PayPal is connected via Option 1 — the manual option isn&rsquo;t needed. Disconnect above to use it instead.
                       </p>
-                    ) : (
-                      <>
-                        <p style={{ margin: '0 0 .6rem', fontSize: '.8rem', color: 'var(--muted)', lineHeight: 1.55 }}>
-                          Works on a personal account, but a <strong style={{ color: 'var(--white)' }}>Business account</strong> is recommended for regular income.
-                        </p>
-                        <p style={{ margin: '0 0 .6rem', fontSize: '.78rem', color: 'var(--muted)', lineHeight: 1.55 }}>
-                          <strong style={{ color: 'var(--white)' }}>Finding your PayPal.me link:</strong> Log in to PayPal, click the profile/gear icon (top right) &rarr; <strong style={{ color: 'var(--white)' }}>Account Settings</strong> &rarr; look for the <strong style={{ color: 'var(--white)' }}>PayPal.Me</strong> section. If one exists, the link is shown there; if not, you&rsquo;ll be prompted to claim a username.
-                        </p>
-                      </>
                     )}
                   </div>
                 </>
@@ -2039,6 +2030,18 @@ export default function PaymentMethodsSection({ userId, currency, onDirtyChange,
                   where a way out belongs — not sharing an edge with the button
                   that commits. */}
               {cfg.footnote && (<p style={{ margin: '.9rem 0 0', fontSize: '.68rem', color: 'var(--muted)', lineHeight: 1.5 }}>{cfg.footnote}</p>)}
+              {/* PayPal help text sits at the bottom of the rail, under the
+                  field + "Client sees" readback. */}
+              {t === 'paypal' && !paypalManualDisabled && (
+                <>
+                  <p style={{ margin: '.9rem 0 0', fontSize: '.8rem', color: 'var(--muted)', lineHeight: 1.55 }}>
+                    Works on a personal account, but a <strong style={{ color: 'var(--white)' }}>Business account</strong> is recommended for regular income.
+                  </p>
+                  <p style={{ margin: '.5rem 0 0', fontSize: '.78rem', color: 'var(--muted)', lineHeight: 1.55 }}>
+                    <strong style={{ color: 'var(--white)' }}>Finding your PayPal.me link:</strong> Log in to PayPal, click the profile/gear icon (top right) &rarr; <strong style={{ color: 'var(--white)' }}>Account Settings</strong> &rarr; look for the <strong style={{ color: 'var(--white)' }}>PayPal.Me</strong> section. If one exists, the link is shown there; if not, you&rsquo;ll be prompted to claim a username.
+                  </p>
+                </>
+              )}
               {/* Off-app manual rails: we can't see the money land, so the DJ
                   marks it paid themselves and the receipt fires from there. Sits
                   at the bottom, just above the Save/Activate button. */}
