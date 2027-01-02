@@ -300,7 +300,7 @@ export default function SetupChecklist() {
                   <span aria-hidden style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: R, height: R, borderRadius: '50%', flexShrink: 0, fontFamily: 'var(--body)', fontSize: '.64rem', fontWeight: 800, ...circleStyle }}>
                     {s.done ? '✓' : i + 1}
                   </span>
-                  <span style={{ fontFamily: 'var(--body)', fontSize: isMobile ? '.52rem' : '.58rem', lineHeight: 1.15, color: labelColor, fontWeight: isCurrent ? 700 : 600, textAlign: 'center', letterSpacing: '.02em', width: '100%', overflowWrap: 'anywhere', hyphens: 'auto' }}>
+                  <span style={{ fontFamily: 'var(--body)', fontSize: isMobile ? '.52rem' : '.58rem', lineHeight: 1.15, color: labelColor, fontWeight: isCurrent ? 700 : 600, textAlign: 'center', letterSpacing: '.02em', width: '100%', overflowWrap: 'anywhere', hyphens: 'auto', textDecoration: 'underline', textUnderlineOffset: '2px' }}>
                     {shortLabel(s)}
                   </span>
                 </Link>
