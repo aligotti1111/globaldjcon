@@ -103,29 +103,23 @@ export function remainingCount(steps: Step[]): number {
   return steps.filter((s) => !s.optional && !s.done).length;
 }
 
-// Renders the steps as a vertical checklist (top-to-bottom). Required steps show
-// a check when done / a number when not; optional steps show a neutral dot and an
-// "Optional" tag — never a "not done" state we can't actually verify.
+// Renders the steps as a vertical checklist (top-to-bottom). A completed step
+// shows a green check + "Done"; every other step shows a neutral dot. We do NOT
+// number the steps (the checklist isn't a rigid 1-2-3 order) and we do NOT tag
+// any step "Optional" — the email just lists what to finish.
 export function checklistHtml(steps: Step[]): string {
-  let reqNum = 0;
   const rows = steps
     .map((s) => {
-      let circle: string;
-      if (s.optional) {
-        circle = `<td width="30" valign="middle" style="padding:6px 12px 6px 0;"><div style="width:8px;height:8px;border-radius:50%;background:#c7c7cf;margin:7px;"></div></td>`;
-      } else if (s.done) {
-        circle = `<td width="30" valign="middle" style="padding:6px 12px 6px 0;"><div style="width:24px;height:24px;border-radius:50%;background:#00c9a7;color:#04121a;font-weight:700;font-size:13px;line-height:24px;text-align:center;font-family:Arial,sans-serif;">&#10003;</div></td>`;
-      } else {
-        reqNum++;
-        circle = `<td width="30" valign="middle" style="padding:6px 12px 6px 0;"><div style="width:22px;height:22px;border-radius:50%;border:1.5px solid #c7c7cf;color:#9a9aa5;font-weight:700;font-size:12px;line-height:20px;text-align:center;font-family:Arial,sans-serif;">${reqNum}</div></td>`;
-      }
-      const tag = s.optional
-        ? ' <span style="color:#9a9aa5;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;">Optional</span>'
-        : s.done
-          ? ' <span style="color:#00a98f;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;">Done</span>'
-          : '';
-      const color = s.optional ? '#6b6b78' : s.done ? '#0a6f61' : '#1a1a2e';
-      const weight = s.done && !s.optional ? 600 : 500;
+      // Only the data-driven, server-verified steps can ever show as "Done".
+      const isDone = s.done && !s.optional;
+      const circle = isDone
+        ? `<td width="30" valign="middle" style="padding:6px 12px 6px 0;"><div style="width:24px;height:24px;border-radius:50%;background:#00c9a7;color:#04121a;font-weight:700;font-size:13px;line-height:24px;text-align:center;font-family:Arial,sans-serif;">&#10003;</div></td>`
+        : `<td width="30" valign="middle" style="padding:6px 12px 6px 0;"><div style="width:8px;height:8px;border-radius:50%;background:#c7c7cf;margin:7px;"></div></td>`;
+      const tag = isDone
+        ? ' <span style="color:#00a98f;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;">Done</span>'
+        : '';
+      const color = isDone ? '#0a6f61' : '#1a1a2e';
+      const weight = isDone ? 600 : 500;
       const label = `<td valign="middle" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:15px;color:${color};font-weight:${weight};padding:6px 0;">${s.label}${tag}</td>`;
       return `<tr>${circle}${label}</tr>`;
     })
@@ -140,10 +134,6 @@ export function reminderEmailHtml(
   heading = 'Finish Setup',
 ): string {
   const ctaHref = `${SITE_URL}/booking-settings`;
-  // Count only REQUIRED (server-verifiable) steps — optional steps aren't tracked.
-  const required = steps.filter((s) => !s.optional);
-  const doneCount = required.filter((s) => s.done).length;
-  const totalCount = required.length;
   return `
 <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f5f5f7;padding:32px 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
 <tr><td align="center">
@@ -154,7 +144,7 @@ export function reminderEmailHtml(
 <tr><td style="padding:32px;">
 <h2 style="font-family:'Bebas Neue',sans-serif;font-size:2rem;color:#1a1a2e;margin-bottom:8px;">${heading}</h2>
 <p style="color:#666666;margin-bottom:8px;line-height:1.6;">${message}</p>
-<p style="color:#999999;margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;">Your setup checklist · ${doneCount} of ${totalCount} required done</p>
+<p style="color:#999999;margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;">Your setup checklist</p>
 ${checklistHtml(steps)}
 <table cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;"><tr><td style="background:#0a6f61;border-radius:6px;"><a href="${ctaHref}" style="display:inline-block;padding:12px 28px;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;letter-spacing:0.02em;">Finish Setup</a></td></tr></table>
 <p style="text-align:center;margin:18px 0 0;line-height:1.6;">
@@ -232,14 +222,14 @@ export async function sendActivationWelcome(
     const steps = stepsFor(dj.dj_type, flags);
     const remaining = remainingCount(steps);
     const message =
-      `You're all set with access — your booking engine is <strong>${remaining} step${remaining === 1 ? '' : 's'}</strong> away from going live on your profile. Finish the steps below and hosts can book you.`;
+      `You're all set with access — your booking engine is <strong>a few steps</strong> away from going live on your profile. Finish the steps below and hosts can book you.`;
 
     const resend = new Resend(process.env.RESEND_API_KEY);
     await resend.emails.send({
       from: FROM,
       replyTo: REPLY_TO,
       to: [email],
-      subject: `Your booking engine is ${remaining} step${remaining === 1 ? '' : 's'} from active`,
+      subject: `Your booking engine is a few steps from being activated`,
       html: reminderEmailHtml(message, steps, reminderDismissHref(userId), 'Activate Your Booking Engine'),
     });
 
