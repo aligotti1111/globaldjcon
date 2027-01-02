@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './updateDjProfile.module.css';
 import { createClient } from '@/lib/supabase/client';
@@ -546,6 +546,21 @@ export function SlugChangeGate({
 // within 90 days restores everything. After 90 days it's permanently removed.
 // ─────────────────────────────────────────────────────────────────────────
 export function DeleteAccountBlock() {
+  // The platform admin/owner account must not be self-deletable — hide this
+  // whole block for that account.
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const supabase = createClient();
+        const { data: { user } } = await supabase.auth.getUser();
+        if (alive && (user?.email || '').toLowerCase() === 'info@globaldjconnect.com') setIsAdmin(true);
+      } catch { /* ignore — default to showing */ }
+    })();
+    return () => { alive = false; };
+  }, []);
+
   const [open, setOpen] = useState(false);
   const [pw, setPw] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -680,6 +695,9 @@ export function DeleteAccountBlock() {
     </div>,
     document.body,
   ) : null;
+
+  // Admin account: no self-delete option at all.
+  if (isAdmin) return null;
 
   return (
     <div className={styles.formGroup}>
