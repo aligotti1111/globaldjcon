@@ -115,6 +115,18 @@ export default function DjAssistant() {
   // Once the chat has been opened, closing it with the X (or minimize) folds it
   // into a small reopenable chat bar instead of reverting to the mascot.
   const [folded, setFolded] = useState(false);
+  // Is this a phone-width screen? The folded side-wall tab is a mobile-only
+  // treatment; on desktop the widget always docks at the bottom (the mascot),
+  // so we track the viewport and keep it current across resizes/rotations.
+  const [isMobile, setIsMobile] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 640px)');
+    const apply = () => setIsMobile(mq.matches);
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, []);
   // On phones, start in the small folded bar rather than the full-size mascot —
   // the character takes up too much of a narrow screen. Desktop keeps the mascot.
   useEffect(() => {
@@ -245,7 +257,7 @@ export default function DjAssistant() {
 
   return (
     <>
-      {!open && !folded && (
+      {!open && (!folded || !isMobile) && (
         <div
           style={{ position: 'fixed', right: 20, bottom: 24, zIndex: 1200, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7 }}
         >
