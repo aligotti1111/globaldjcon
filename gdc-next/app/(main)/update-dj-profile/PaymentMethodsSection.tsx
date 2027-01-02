@@ -1827,9 +1827,14 @@ export default function PaymentMethodsSection({ userId, currency, onDirtyChange,
                         PayPal is connected via Option 1 — the manual option isn&rsquo;t needed. Disconnect above to use it instead.
                       </p>
                     ) : (
-                      <p style={{ margin: '0 0 .6rem', fontSize: '.8rem', color: 'var(--muted)', lineHeight: 1.55 }}>
-                        Works on a personal account, but a <strong style={{ color: 'var(--white)' }}>Business account</strong> is recommended for regular income.
-                      </p>
+                      <>
+                        <p style={{ margin: '0 0 .6rem', fontSize: '.8rem', color: 'var(--muted)', lineHeight: 1.55 }}>
+                          Works on a personal account, but a <strong style={{ color: 'var(--white)' }}>Business account</strong> is recommended for regular income.
+                        </p>
+                        <p style={{ margin: '0 0 .6rem', fontSize: '.78rem', color: 'var(--muted)', lineHeight: 1.55 }}>
+                          <strong style={{ color: 'var(--white)' }}>Finding your PayPal.me link:</strong> Log in to PayPal, click the profile/gear icon (top right) &rarr; <strong style={{ color: 'var(--white)' }}>Account Settings</strong> &rarr; look for the <strong style={{ color: 'var(--white)' }}>PayPal.Me</strong> section. If one exists, the link is shown there; if not, you&rsquo;ll be prompted to claim a username.
+                        </p>
+                      </>
                     )}
                   </div>
                 </>
