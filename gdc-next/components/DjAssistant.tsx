@@ -257,9 +257,10 @@ export default function DjAssistant() {
 
   return (
     <>
-      {/* Desktop, closed: a compact "folded" chat bar docked at the bottom-right,
-          like a minimized live-chat widget — click to open. */}
-      {!open && !isMobile && (
+      {/* Desktop, AFTER the chat has been closed (folded): a compact "folded"
+          chat bar docked at the bottom-right, like a minimized live-chat widget.
+          Before first open, desktop shows the full mascot launcher below. */}
+      {!open && !isMobile && folded && (
         <button
           onClick={() => setOpen(true)}
           aria-label="Open assistant chat"
@@ -271,8 +272,10 @@ export default function DjAssistant() {
         </button>
       )}
 
-      {/* Mobile, before it folds to the side tab: the full mascot launcher. */}
-      {!open && isMobile && !folded && (
+      {/* Not yet folded: the full mascot launcher. On desktop this is the start
+          state (until the chat is opened + closed); on mobile it only flashes
+          before the mount effect folds it to the side tab. */}
+      {!open && !folded && (
         <div
           style={{ position: 'fixed', right: 20, bottom: 24, zIndex: 1200, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7 }}
         >
