@@ -773,7 +773,7 @@ const LANDING_BODY = String.raw`
       <p class="lede">Global DJ Connect turns the booking process into one link or QR code you share with clients — instant quotes, contracts and deposits handled, money straight to your account. <b class="hl">0% platform cut.</b></p>
       <div class="hero-cta">
         <a class="btn btn-neon pn-out" href="#" onclick="if(window.__gdcAuthed){location.href='/subscribe';}else{window.dispatchEvent(new CustomEvent('gdc:open-auth',{detail:{mode:'signup'}}));}return false;">Create your DJ page →</a>
-        <a class="btn btn-ghost" href="#how">See how it works</a>
+        <a class="btn btn-ghost" href="#bookingrequested">See how it works</a>
       </div>
     </div>
   </div>
@@ -922,38 +922,7 @@ const LANDING_BODY = String.raw`
   </div>
 </section>
 
-<!-- HOW IT WORKS (text) -->
-<section id="how">
-  <div class="wrap">
-    <div class="shead reveal">
-      <div class="label">How it works</div>
-      <h2>ACCOUNT SETUP STEPS</h2>
-      <p>Whether you’re a mobile or club/bar DJ, you’re live in minutes.</p>
-    </div>
-    <div class="howgrid reveal">
-      <div class="howcol mobile">
-        <h3 class="howh">Mobile DJ</h3>
-        <div class="howstep"><div class="num">1</div><div class="t">Create your profile</div></div>
-        <div class="howstep"><div class="num">2</div><div class="t">Edit your booking settings</div></div>
-        <div class="howstep"><div class="num">3</div><div class="t">Add your packages &amp; prices</div></div>
-        <div class="howstep"><div class="num">4</div><div class="t">Add your contract — or use ours</div></div>
-        <div class="howstep"><div class="num">5</div><div class="t">Add the payment methods you accept</div></div>
-        <div class="howstep"><div class="num">6</div><div class="t">Set up your planner &amp; playlist templates</div></div>
-        <div class="hownote">Total setup takes <b>10–12 minutes</b>. Once everything’s set up, bookings, contracts, planners &amp; invoices are as simple as a click of the mouse.</div>
-      </div>
-      <div class="howcol club">
-        <h3 class="howh">Club · Bar DJ</h3>
-        <div class="howstep"><div class="num">1</div><div class="t">Create your profile</div></div>
-        <div class="howstep"><div class="num">2</div><div class="t">Edit your booking settings</div></div>
-        <div class="howstep"><div class="num">3</div><div class="t">Add the equipment you require or are willing to supply</div></div>
-        <div class="howstep"><div class="num">4</div><div class="t">Select your rate type — Flat Rate or Hourly — and add your rates</div></div>
-        <div class="howstep"><div class="num">5</div><div class="t">Add your contract — or use ours <span class="optional">(optional)</span></div></div>
-        <div class="howstep"><div class="num">6</div><div class="t">Add your rider <span class="optional">(optional)</span></div></div>
-        <div class="hownote">Fewer steps — most club &amp; bar DJs are live in under <b>10 minutes</b>.</div>
-      </div>
-    </div>
-  </div>
-</section>
+<!-- ACCOUNT SETUP STEPS section removed -->
 
 <!-- PRICING -->
 <section id="pricing">
