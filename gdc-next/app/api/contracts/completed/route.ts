@@ -312,6 +312,32 @@ export async function POST(req: Request) {
     } catch { claimed = true; }
     if (!claimed) return NextResponse.json({ ok: true, already: true });
 
+    // Archive OUR OWN copy of the fully-signed PDF into storage, so the executed
+    // contract is backed up by us (it lands in the admin Files export under the
+    // DJ's folder) and isn't held only by DocuSeal. Best-effort: the signed
+    // flow and emails below must never fail because archiving hiccuped. We
+    // upload the file first, then record its URL on the booking — so even before
+    // the signed_contract_url column exists, the PDF still gets archived.
+    if (contractUrl && booking.dj_id) {
+      try {
+        const pdfRes = await fetch(contractUrl);
+        if (pdfRes.ok) {
+          const bytes = new Uint8Array(await pdfRes.arrayBuffer());
+          const path = `${booking.dj_id}/contracts/${booking.id}.pdf`;
+          const { error: upErr } = await admin.storage
+            .from('avatars')
+            .upload(path, bytes, { upsert: true, contentType: 'application/pdf' });
+          if (!upErr) {
+            const { data: pub } = admin.storage.from('avatars').getPublicUrl(path);
+            await admin
+              .from('bookings')
+              .update({ signed_contract_url: pub.publicUrl } as unknown as never)
+              .eq('id', booking.id);
+          }
+        }
+      } catch { /* archiving is best-effort — DocuSeal stays the source of truth */ }
+    }
+
     // Email the DJ their signed copy + audit log.
     const djEmail = booking.dj_id ? await resolveUserEmail(booking.dj_id) : null;
     let djName = 'there';
