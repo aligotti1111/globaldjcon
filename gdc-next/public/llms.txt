@@ -1,6 +1,11 @@
 # Global DJ Connect
 
-> Global DJ Connect is an online marketplace where people find, book, and pay DJs worldwide, and where DJs manage their bookings end to end. Event hosts browse DJ profiles, request quotes, sign contracts, and pay deposits and balances; DJs run packages and pricing, contracts, event planners, riders, guest lists, and payments from one dashboard.
+> Global DJ Connect is both an online marketplace to find, book, and pay DJs worldwide AND a complete business platform for DJs to run their bookings end to end. Event hosts browse DJ profiles, request quotes, sign contracts, and pay deposits and balances; DJs get a bookable profile and run packages and pricing, contracts and e-signing, event planners, riders, guest lists, invoices, and payments from one dashboard. DJs can register their location and travel radius so they appear when hosts search for a DJ in their area.
+
+## Who it's for
+
+- People hiring a DJ (hosts, venues): find and book a DJ near them.
+- DJs: a tool/software to run their DJ business — get booked, send contracts, and get paid, without juggling separate apps. Relevant to searches like "DJ booking software", "manage DJ bookings", "DJ contracts and invoices", and "get booked as a DJ".
 
 ## What it does
 
