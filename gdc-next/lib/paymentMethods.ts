@@ -224,7 +224,7 @@ export const METHOD_TYPES: Record<PaymentMethodType, TypeConfig> = {
     label: 'PayPal',
     handleLabel: 'Your PayPal.me link or PayPal email',
     placeholder: 'paypal.me/djnova',
-    hint: 'Use your PayPal.me link — the client gets a one-tap button with the amount already filled in. An email works, but they must open PayPal and send it by hand.', footnote: 'PayPal requires a Business account for commercial payments (even unincorporated) and may close a personal account used mainly for business. Business rates run about 2.99% + $0.49.',
+    hint: 'Use your PayPal.me link — the client gets a one-tap button with the amount already filled in. An email works, but they must open PayPal and send it by hand.',
     validate: (v) => {
       const t = v.trim();
       if (!t) return 'Enter your PayPal.me link or PayPal email.';
