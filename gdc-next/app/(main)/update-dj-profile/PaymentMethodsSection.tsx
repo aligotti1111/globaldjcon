@@ -1,2144 +1,544 @@
-'use client';
-
-// PaymentMethodsSection — how a DJ tells us which ways a client can pay them.
+// paymentMethods — the single source of truth for payment rails.
 //
-// ─────────────────────────────────────────────────────────────────────────
-// THE REDESIGN, AND WHY
+// PURE MODULE, no 'use client'. Three places need this and they must never
+// disagree:
+//   1. PaymentMethodsSection  — the DJ's settings editor (client)
+//   2. PaymentOptions         — the host's booking card (client)
+//   3. the deposit/invoice email (server)
 //
-// The first version made the DJ build the page before they could read it: an
-// empty list, an "+ Add method" button, and a dropdown of types. To find out
-// whether Cash App was even supported you had to add a row and open a select.
-// Nothing was visible until you'd already committed to it, and the Stripe
-// block sat on top explaining SSNs and payout timings to someone who only
-// wanted to type a Venmo handle. It read as a form to survive rather than a
-// choice to make.
+// If the email built its own links, they'd drift from the card's within a
+// month — exactly how the club and mobile tax math ended up disagreeing.
 //
-// Now: every rail is on screen from the first paint, as a tile. Green check =
-// active, clients can pay you this way today. Click one to expand it and fill
-// it in. Nothing to add, nothing to discover, and the whole set is legible in a
-// glance — which is the actual question a DJ has ("what can I offer?").
+// WHAT WE CAN AND CANNOT LINK TO (verified, not assumed):
+//   Venmo    → https://venmo.com/<user>?txn=pay&amount=600&note=GDC-1487
+//              Amount prefills. But Venmo NO LONGER ALLOWS INITIATING A
+//              PAYMENT FROM THEIR WEBSITE — the link only completes inside
+//              the app on a phone. On desktop it opens a profile the client
+//              cannot pay from. Never render this button alone: always show
+//              the handle too, and a QR on desktop.
+//   Cash App → https://cash.app/$<cashtag>/600 — amount prefills.
+//   PayPal   → https://paypal.me/<user>/600 — amount prefills, but ONLY for a
+//              PayPal.me link. A bare PayPal email cannot be linked: the old
+//              email-based button (PayPal Payments Standard) was deprecated
+//              Jan 2026 and stops working entirely Jan 2027.
+//   Zelle    → NO LINK EXISTS, at all. Bank-app only. Copy-only, always.
+//   Cash/check/other → instructions only.
+//   Card     → NO STATIC LINK EITHER, but for the opposite reason: a Stripe
+//              Checkout session is minted per-payment, server-side
+//              (/api/payments { action: 'checkout' }). Card is also the ONLY
+//              rail with no handle — its availability comes from
+//              users.stripe_connect_ready (Stripe Connect onboarding), never
+//              from a payment_methods row. This module stays pure: it knows
+//              card EXISTS and that it can't be linked; the Stripe SDK lives
+//              entirely behind the API routes.
 //
-// ONE ROW PER TYPE. The stored shape is still an array, but the UI treats type
-// as the key: nobody has two Venmos, and the old model let you create three
-// half-filled ones. Duplicates already in the data collapse to the first.
-//
-// PRESENCE IS THE SWITCH. The old rows had an "Offer this to clients" checkbox
-// on top of a handle field — two ways to say the same thing, which meant a DJ
-// could type a handle and still not be offering it, with nothing on screen
-// explaining why the client never saw it. Now: filled in = offered. Remove to
-// stop.
-// ─────────────────────────────────────────────────────────────────────────
-//
-// MANUAL rails: the platform never touches the money. We publish the DJ's
-// handle to one client, for one payment, and the DJ confirms what actually
-// arrived. No processing, no custody, no chargeback liability.
-//
-// CARDS are a different animal: no handle to type. The DJ connects their OWN
-// Stripe account (Standard Connect, direct charges — they're merchant of
-// record, they pay Stripe's 2.9% + 30¢, they own disputes) and availability is
-// cached in users.stripe_connect_ready, not stored in payment_methods.
-// Onboarding happens on Stripe's site via a single-use Account Link; this
-// section only starts/resumes it and reads back the result.
-//
-// Self-contained: loads and saves users.payment_methods on its own, exactly
-// like the email/password blocks. It does NOT go through the profile's master
-// save, so a DJ can add a handle without touching the rest of the form.
-//
-// WHY ITS OWN COLUMN, NOT booking_settings:
-// booking_settings is serialized to every visitor of a DJ's public profile —
-// it already leaks the full promo-code list. Payment handles are a worse leak:
-// scraping every DJ's Zelle email and Venmo handle builds a ready-made
-// phishing list. Handles only ever reach a client via the token-authed pay
-// page.
-//
-// THE TYPO PROBLEM (why the preview exists):
-// Zelle and Venmo are irreversible. A mistyped handle sends a stranger real
-// money, permanently, and no deploy claws it back. So the DJ is shown their
-// own handle rendered exactly as the client will see it, before it can ever be
-// used. That readback is the cheapest defense that exists.
+// The prefilled amount is a SUGGESTION on every rail — the client can edit it
+// before sending. That's fine: the DJ confirms what actually arrived, and
+// amount_paid (not amount) is what settles the ledger.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { useRouter } from 'next/navigation';
-import { createPortal } from 'react-dom';
-import { createClient } from '@/lib/supabase/client';
-import styles from './updateDjProfile.module.css';
-import SectionBanner from './SectionBanner';
-import PaypalConnectSection from './PaypalConnectSection';
-import { PaymentReminderBox } from './PaymentReminderBox';
-import { VENMO_V_ICON } from './venmoVIcon';
-import {
-  newId,
-  prettyRequirement,
-  DISCONNECTED,
-  TILE_MARK,
-  TILE_ORDER,
-  TILE_LABEL,
-  TILE_BLURB,
-  TILE_MARK_SIZE,
-  DEFAULT_MARK_SIZE,
-  DEPOSIT_LEAD_OPTIONS,
-  type TileKey,
-  type CardState,
-} from './paymentMethods.constants';
-import {
-  METHOD_TYPES,
-  TYPE_ORDER,
-  displayHandle,
-  cleanHandle,
-  isLinkable,
-  type PaymentMethod,
-  type PaymentMethodType,
-} from '@/lib/paymentMethods';
-import { searchAddresses } from '../[slug]/mobileBookingForm';
-import { COUNTRIES, COUNTRY_CODES_ADDR } from '../account-settings/helpers';
-import { COUNTRY_FLAGS } from '../upcoming-bookings/shared';
+export type PaymentMethodType =
+  | 'card' | 'zelle' | 'venmo' | 'cashapp' | 'paypal' | 'cash' | 'check' | 'other';
 
-// PayPal "Connect your business account" (Option 1, the Commerce Platform /
-// multiparty rail) is hidden until PayPal grants partner approval — without it
-// the live partner-referral call returns NOT_AUTHORIZED. The manual
-// PayPal.me/email rail (Option 2) works on any account and stays visible. Flip
-// this to true to bring the Connect flow back once approval lands.
-const SHOW_PAYPAL_CONNECT = false;
-
-export default function PaymentMethodsSection({ userId, currency, onDirtyChange, ownerHint, showPaymentReminder, depositRequired = false, compactRail = false }: { userId: string; currency?: string; onDirtyChange?: (dirty: boolean) => void; ownerHint?: boolean; showPaymentReminder?: boolean; depositRequired?: boolean; compactRail?: boolean }) {
-  const router = useRouter();
-  const [methods, setMethods] = useState<PaymentMethod[]>([]);
-  // What's actually in the database, held separately from `methods` (the live
-  // edits). The two are equal right after a load or a save; the moment the DJ
-  // types, they diverge — and that divergence, per rail, is what tells Save
-  // whether it has anything to do. Without it, Save on an untouched-but-live
-  // rail runs a write that changes nothing and still says "✓ Saved", which
-  // trains the DJ that the button is meaningless.
-  const [savedMethods, setSavedMethods] = useState<PaymentMethod[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  // Owner-only gate. Payment options decide where money lands, so NO team
-  // member (admin/manager/assistant) may edit them — whatever surface opened
-  // this editor. When the caller already knows the acting role (the booking
-  // dashboard does), it passes ownerHint so there's NO extra round-trip and
-  // the lock (or editor) shows instantly. Otherwise we resolve it ourselves.
-  const [isOwner, setIsOwner] = useState<boolean | null>(ownerHint ?? null);
-  useEffect(() => {
-    if (ownerHint !== undefined) { setIsOwner(ownerHint); return; }
-    let cancelled = false;
-    (async () => {
-      try {
-        const r = await fetch('/api/me/role');
-        const j = (await r.json().catch(() => ({}))) as { role?: string | null };
-        if (!cancelled) setIsOwner(j?.role === 'owner');
-      } catch {
-        if (!cancelled) setIsOwner(false); // fail closed
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [ownerHint]);
-  const [saving, setSaving] = useState(false);
-  // Set once the DJ clicks Save — turns the check night-of question red if it
-  // was never answered (tri-state: yes / no / unanswered).
-  const [attempted, setAttempted] = useState(false);
-  const [feedback, setFeedback] = useState<{ msg: string; ok: boolean } | null>(null);
-  const [openTile, setOpenTile] = useState<TileKey | null>(null);
-  // The open method panel — scrolled into view on a failed Save so the DJ sees
-  // the error/field even when they clicked Save from the bottom of a long panel.
-  const panelRef = useRef<HTMLDivElement | null>(null);
-  // "Automatic Payments" is its own entry in the left list, under all the rails.
-  // When selected, the right panel shows the reminder settings instead of a rail.
-  const [showReminders, setShowReminders] = useState(false);
-  // True when this page load is the return from PayPal Connect onboarding
-  // (?paypal=connected). Captured in a ref at mount — before PaypalConnectSection
-  // cleans the URL — so the default-open effect knows to keep PayPal open instead
-  // of overriding to the first saved rail once data loads.
-  const cameFromPaypalRef = useRef(false);
-  // Which tile is awaiting a "yes, remove" confirmation (Remove pop-up).
-  const [confirmingRemove, setConfirmingRemove] = useState<PaymentMethodType | null>(null);
-  // Tiles the DJ has explicitly Removed this session — auto-fill leaves these
-  // alone from then on, so Remove means blank and stays blank.
-  const autofillOff = useRef<Set<PaymentMethodType>>(new Set());
-
-  // When the DJ connects PayPal (Option 1), Option 2 (the manual PayPal.me /
-  // email rail) is greyed out and made unclickable — Option 1 overrides it.
-  const [paypalReady, setPaypalReady] = useState(false);
-  // Whether the PayPal / Card connect-status fetches have RESOLVED. The default
-  // "open the first active tile" decision must wait for these — otherwise it runs
-  // the instant the saved handles load (before paypalReady / card.ready are
-  // known) and picks the first manual rail (Venmo) instead of a connected one.
-  const [paypalStatusLoaded, setPaypalStatusLoaded] = useState(false);
-  const [cardStatusLoaded, setCardStatusLoaded] = useState(false);
-
-  // ── Stripe Connect (cards) ────────────────────────────────────────
-  const [card, setCard] = useState<CardState | null>(null);
-  const [cardBusy, setCardBusy] = useState(false);
-  const [cardErr, setCardErr] = useState<string | null>(null);
-  const [slug, setSlug] = useState<string | null>(null);
-  // The DJ's number from their account. Cash needs a phone, and they've
-  // already given us one — asking them to type it again is asking them to
-  // maintain the same fact in two places, which is how one of them goes stale.
-  const [accountPhone, setAccountPhone] = useState<string | null>(null);
-  // The DJ's ONE address, from account settings. Cash's drop-off and Check's
-  // mailing address both default to this — enter it once, it shows everywhere —
-  // and the invoice already reads the same users.address column, so the three
-  // can't disagree. accountCountry biases the address autocomplete.
-  const [accountAddress, setAccountAddress] = useState<string | null>(null);
-  // The DJ's chosen currency (booking_settings.rate_currency) — used to warn
-  // when a live rail can't accept it (Venmo/Zelle are USD-only, Cash App
-  // US/UK). Default USD.
-  const [rateCurrency, setRateCurrency] = useState<string>('USD');
-  // When embedded in Booking Settings, the parent passes the live currency
-  // (it updates the moment the DJ changes the dropdown, before any save), so the
-  // mismatch warnings and blocked tiles react on the page. Wins over the value
-  // this section self-loads on mount.
-  useEffect(() => {
-    if (typeof currency === 'string' && currency.trim()) {
-      setRateCurrency(currency.trim().toUpperCase());
-    }
-  }, [currency]);
-
-  // Returning from PayPal Connect onboarding (?paypal=connected), auto-expand
-  // the PayPal tile so the DJ lands on the "Connected" state. This also mounts
-  // PaypalConnectSection, which reads the same flag and then cleans the URL.
-  useEffect(() => {
-    try {
-      if (new URLSearchParams(window.location.search).get('paypal') === 'connected') {
-        cameFromPaypalRef.current = true;
-        setOpenTile('paypal');
-      }
-    } catch { /* no-op */ }
-  }, []);
-
-  // Fetch PayPal connect status on mount so the tile grid shows the green
-  // "active" check the moment the page loads — without waiting for the DJ to
-  // open the PayPal tile (PaypalConnectSection only mounts once it's open).
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch('/api/paypal/connect', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'status' }),
-        });
-        const json = (await res.json().catch(() => ({}))) as { ready?: boolean };
-        if (!cancelled && res.ok) setPaypalReady(!!json.ready);
-      } catch { /* no-op */ }
-      finally { if (!cancelled) setPaypalStatusLoaded(true); }
-    })();
-    return () => { cancelled = true; };
-  }, []);
-  const [accountCountry, setAccountCountry] = useState<string>('United States');
-  // Address autocomplete (shared — only one rail's address field is open at a
-  // time). Same Nominatim-backed searchAddresses the booking form and account
-  // settings use, so suggestions look identical wherever an address is typed.
-  // Booking-form shape: the SAME searchAddresses the public booking page uses,
-  // so the type-ahead here is byte-for-byte the one clients already know.
-  type AddrSug = { display: string; lat: number | null; lon: number | null };
-  const [addrSug, setAddrSug] = useState<AddrSug[]>([]);
-  const [showAddrSug, setShowAddrSug] = useState(false);
-  const addrTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [showHelp, setShowHelp] = useState(false);
-  // Drop-off starts collapsed. Most DJs don't have an office, and two more
-  // fields on a rail whose whole point is "hand me the money" is noise for them.
-  const [showDropoff, setShowDropoff] = useState(false);
-
-  const loadCardStatus = useCallback(async (): Promise<CardState> => {
-    const res = await fetch('/api/stripe/connect', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'status' }),
-    });
-    const json = (await res.json().catch(() => ({}))) as {
-      connected?: boolean; ready?: boolean; detailsSubmitted?: boolean;
-      actionNeeded?: boolean; currentlyDue?: string[]; pastDue?: string[];
-      pendingVerification?: string[]; disabledReason?: string | null;
-      payoutsEnabled?: boolean;
-    };
-    return {
-      connected: !!json.connected,
-      ready: !!json.ready,
-      detailsSubmitted: !!json.detailsSubmitted,
-      actionNeeded: !!json.actionNeeded,
-      currentlyDue: Array.isArray(json.currentlyDue) ? json.currentlyDue : [],
-      pastDue: Array.isArray(json.pastDue) ? json.pastDue : [],
-      pendingVerification: Array.isArray(json.pendingVerification) ? json.pendingVerification : [],
-      disabledReason: json.disabledReason ?? null,
-      payoutsEnabled: !!json.payoutsEnabled,
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const next = await loadCardStatus();
-        if (!cancelled) setCard(next);
-      } catch {
-        if (!cancelled) setCard(DISCONNECTED);
-      } finally {
-        if (!cancelled) setCardStatusLoaded(true);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [loadCardStatus]);
-
-  async function refreshCard() {
-    if (cardBusy) return;
-    setCardBusy(true);
-    setCardErr(null);
-    try {
-      const next = await loadCardStatus();
-      setCard(next);
-      if (!next.ready && !next.actionNeeded) {
-        setCardErr('Still verifying — nothing has changed on Stripe’s side yet.');
-        setTimeout(() => setCardErr(null), 4000);
-      }
-    } catch (e) {
-      setCardErr(e instanceof Error ? e.message : 'Could not check status.');
-    } finally {
-      setCardBusy(false);
-    }
-  }
-
-  // Reads .text() before parsing: a non-JSON body (a platform error page) would
-  // otherwise collapse to {} and surface as a generic shrug. That exact line of
-  // defensive code hid a real Stripe error behind "Could not start Stripe
-  // onboarding." for hours.
-  async function connectStripe() {
-    if (cardBusy) return;
-    setCardBusy(true);
-    setCardErr(null);
-    try {
-      const res = await fetch('/api/stripe/connect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'start' }),
-      });
-      const raw = await res.text();
-      let json: { url?: string; error?: string } = {};
-      let parsed = false;
-      try { json = JSON.parse(raw); parsed = true; } catch { /* raw is the evidence */ }
-      if (!parsed) {
-        const snippet = raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
-        throw new Error(`HTTP ${res.status} — server sent ${raw.length} bytes of non-JSON${snippet ? `: ${snippet}` : ' (empty body)'}`);
-      }
-      if (!res.ok || !json.url) throw new Error(json.error || `HTTP ${res.status} — no URL and no error field.`);
-      window.location.href = json.url;
-    } catch (e) {
-      const msg = e instanceof TypeError
-        ? `Request failed before any reply arrived (${e.message}).`
-        : e instanceof Error ? e.message : 'Could not start Stripe onboarding.';
-      setCardErr(msg);
-      setCardBusy(false);
-    }
-  }
-
-  async function disconnectStripe() {
-    if (cardBusy) return;
-    if (!window.confirm('Stop accepting cards? Your Stripe account itself is untouched — this only unlinks it here. You can reconnect any time.')) return;
-    setCardBusy(true);
-    setCardErr(null);
-    try {
-      const res = await fetch('/api/stripe/connect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'disconnect' }),
-      });
-      const json = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(json.error || 'Could not disconnect.');
-      setCard(DISCONNECTED);
-    } catch (e) {
-      setCardErr(e instanceof Error ? e.message : 'Could not disconnect.');
-    } finally {
-      setCardBusy(false);
-    }
-  }
-
-  // ── Load saved rails + the DJ's slug ──────────────────────────────
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const supabase = createClient();
-        const { data } = await supabase
-          .from('users')
-          .select('payment_methods, slug, phone, address, city, state, zip, country, booking_settings, paypal_connect_ready')
-          .eq('id', userId)
-          .maybeSingle();
-        if (cancelled) return;
-        const row = data as {
-          payment_methods?: unknown; slug?: string | null; phone?: string | null;
-          address?: string | null; city?: string | null; state?: string | null;
-          zip?: string | null; country?: string | null; booking_settings?: unknown;
-          paypal_connect_ready?: boolean | null;
-        } | null;
-        // Seed the PayPal "connected" state from the DB-cached flag — this is a
-        // fast local read, so the tile shows Connected instantly instead of
-        // waiting a couple seconds for the live PayPal round-trip (which still
-        // runs in the background to reconcile). Also unblocks the default-open
-        // decision immediately.
-        if (row?.paypal_connect_ready) {
-          setPaypalReady(true);
-          setPaypalStatusLoaded(true);
-        }
-        setSlug(typeof row?.slug === 'string' ? row.slug : null);
-        setAccountPhone(typeof row?.phone === 'string' && row.phone.trim() ? row.phone.trim() : null);
-        // Compose exactly the way lib/receiptDocs builds the invoice's business
-        // address: the full `address` string wins; older rows with only the
-        // parts fall back to "city, ST zip". Empty => there's nothing to inherit.
-        const composed = (typeof row?.address === 'string' && row.address.trim())
-          ? row.address.trim()
-          : [row?.city, [row?.state, row?.zip].filter(Boolean).join(' ')]
-              .filter((x) => x && String(x).trim()).join(', ');
-        setAccountAddress(composed.trim() || null);
-        if (typeof row?.country === 'string' && row.country.trim()) setAccountCountry(row.country.trim());
-        // rate_currency lives inside the booking_settings JSON (string or object).
-        try {
-          const bs = typeof row?.booking_settings === 'string'
-            ? JSON.parse(row.booking_settings)
-            : (row?.booking_settings || {});
-          const rc = (bs as { rate_currency?: string })?.rate_currency;
-          // Only seed from the DB when the parent isn't already driving currency.
-          if (!currency && typeof rc === 'string' && rc.trim()) setRateCurrency(rc.trim().toUpperCase());
-        } catch { /* leave USD */ }
-        const raw = row?.payment_methods;
-        const arr = Array.isArray(raw) ? raw : [];
-        const mapped = arr.map((r) => {
-          const o = (r || {}) as Partial<PaymentMethod>;
-          return {
-            id: o.id || newId(),
-            type: (TYPE_ORDER.includes(o.type as PaymentMethodType) ? o.type : 'zelle') as PaymentMethodType,
-            handle: typeof o.handle === 'string' ? o.handle : '',
-            note: typeof o.note === 'string' ? o.note : '',
-            enabled: o.enabled !== false,
-            contact: typeof o.contact === 'string' ? o.contact : undefined,
-            dropoffAddress: typeof o.dropoffAddress === 'string' ? o.dropoffAddress : undefined,
-            dropoffHours: typeof o.dropoffHours === 'string' ? o.dropoffHours : undefined,
-            smsOk: typeof o.smsOk === 'boolean' ? o.smsOk : undefined,
-            checkNightOf: typeof o.checkNightOf === 'boolean' ? o.checkNightOf : undefined,
-            checkLeadWeeks: typeof o.checkLeadWeeks === 'number' ? o.checkLeadWeeks : undefined,
-            checkPhone: typeof o.checkPhone === 'string' ? o.checkPhone : undefined,
-            checkCall: o.checkCall === false ? false : undefined,
-            checkText: o.checkText === false ? false : undefined,
-            cashNightOf: typeof o.cashNightOf === 'boolean' ? o.cashNightOf : undefined,
-            cashLeadWeeks: typeof o.cashLeadWeeks === 'number' ? o.cashLeadWeeks : undefined,
-            depositLeadLabel: typeof o.depositLeadLabel === 'string'
-              ? o.depositLeadLabel
-              : (typeof (o as { depositLeadWeeks?: number }).depositLeadWeeks === 'number'
-                  ? `${(o as { depositLeadWeeks?: number }).depositLeadWeeks} week${(o as { depositLeadWeeks?: number }).depositLeadWeeks === 1 ? '' : 's'}`
-                  : undefined),
-            checkMail: o.checkMail === false ? false : undefined,
-            checkMeet: o.checkMeet === true ? true : undefined,
-            checkOffice: o.checkOffice === true ? true : undefined,
-            cashMeet: o.cashMeet === false ? false : undefined,
-            cashOffice: o.cashOffice === true ? true : undefined,
-          };
-        });
-        setMethods(mapped);
-        setSavedMethods(mapped);
-      } catch {
-        // Non-fatal — an empty list is a valid state (no methods yet).
-      } finally {
-        if (!cancelled) setLoaded(true);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [userId]);
-
-  // One row per type. Old data may hold duplicates from the add-a-row era;
-  // the first wins and the rest are dropped on next save.
-  const byType = useMemo(() => {
-    const m: Partial<Record<PaymentMethodType, PaymentMethod>> = {};
-    for (const x of methods) if (!m[x.type]) m[x.type] = x;
-    return m;
-  }, [methods]);
-
-  // The same, but over the SAVED snapshot — the mirror of byType against what's
-  // in the database.
-  const savedByType = useMemo(() => {
-    const m: Partial<Record<PaymentMethodType, PaymentMethod>> = {};
-    for (const x of savedMethods) if (!m[x.type]) m[x.type] = x;
-    return m;
-  }, [savedMethods]);
-
+export interface PaymentMethod {
+  id: string;
+  type: PaymentMethodType;
+  handle: string;
+  note: string;
+  enabled: boolean;
   /**
-   * Has THIS rail changed from what's saved? Compares only the fields a save
-   * actually writes, trimmed the same way save() trims them — so trailing
-   * whitespace the DJ didn't mean to add doesn't count as an edit, and a rail
-   * that's byte-for-byte what's in the DB reports clean. Drives whether Save
-   * has anything to do; when it's clean and already live, Save is inert.
+   * Second field, only some rails have one. Cash uses it for WHO to ask for:
+   * "call (555) 123-4567 and ask for Mike".
+   *
+   * A client holding $600 in an envelope at a venue they've never been to
+   * needs a name as much as a number — "call this number" gets them a stranger
+   * saying "who?". It's separate from `handle` because both halves are looked
+   * up and rendered independently; concatenating them into one string would
+   * mean parsing it back out everywhere it's shown.
+   *
+   * Optional, so every row saved before this field existed still loads.
    */
-  const isDirty = useCallback((t: PaymentMethodType): boolean => {
-    const cur = byType[t];
-    const saved = savedByType[t];
-    const norm = (m: PaymentMethod) => [
-      cleanHandle(m),
-      (m.note || '').trim(),
-      (m.contact || '').trim(),
-      (m.dropoffAddress || '').trim(),
-      (m.dropoffHours || '').trim(),
-      m.smsOk === false ? '0' : '1',
-      m.checkNightOf ? '1' : '0',
-      String(m.checkLeadWeeks ?? ''),
-      (m.checkPhone || '').trim(),
-      m.checkCall === false ? '0' : '1',
-      m.checkText === false ? '0' : '1',
-      m.cashNightOf === undefined ? '' : (m.cashNightOf ? '1' : '0'),
-      String(m.cashLeadWeeks ?? ''),
-      String(m.depositLeadLabel ?? ''),
-      m.checkMail === false ? '0' : '1',
-      m.checkMeet === true ? '1' : '0',
-      m.checkOffice === true ? '1' : '0',
-      m.cashMeet === false ? '0' : '1',
-      m.cashOffice === true ? '1' : '0',
-    ].join('\u0000');
-    // Present now but not saved: only a real change if the rail actually has
-    // content save() would keep. An opened-but-empty handle tile (Venmo, Cash
-    // App, Zelle, PayPal Option 2…) that the DJ walked away from is a no-op —
-    // save() drops it — so it must NOT count as unsaved, or it traps the page
-    // behind the leave guard forever.
-    if (cur && !saved) {
-      // Check / Cash carry many fields beyond the handle (balance answer,
-      // accept-method toggles, mailing/office address, phone…). ANY of them the
-      // DJ populated or changed is a real edit they must save — not just the
-      // "payable to" / handle. We compare against the tile's OPEN baseline, not a
-      // blank one: opening Check auto-fills the account address + phone, and that
-      // auto-fill is not a DJ edit, so it must not count as unsaved on its own.
-      if (cur.type === 'check' || cur.type === 'cash') {
-        const af = !autofillOff.current.has(cur.type);
-        const base = (cur.type === 'cash'
-          ? { id: cur.id, type: 'cash', handle: af && accountPhone ? accountPhone : '' }
-          : { id: cur.id, type: 'check', handle: '', contact: af && accountAddress ? accountAddress : '', checkPhone: af && accountPhone ? accountPhone : '' }) as PaymentMethod;
-        return norm(cur) !== norm(base);
-      }
-      return METHOD_TYPES[cur.type].handleLabel === '' ? true : !!cleanHandle(cur);
-    }
-    // Saved but now gone = a removal (removeType persists it immediately, so
-    // this only shows transiently).
-    if (!cur || !saved) return !!cur !== !!saved;
-    return norm(cur) !== norm(saved);
-  }, [byType, savedByType, accountPhone, accountAddress]);
+  contact?: string;
+  /**
+   * Cash only, both optional: an office or studio the client can drop the money
+   * at instead of handing it over at the event, and when someone's there.
+   *
+   * The hours are the point. An address with no hours is an invitation to drive
+   * across town and find a locked door — and a client who does that once pays
+   * at the event forever after.
+   */
+  dropoffAddress?: string;
+  dropoffHours?: string;
+  /**
+   * Cash only: the DJ lets the host TEXT the phone (not just call) to arrange
+   * the cash drop-off. Only ever applied to the DEPOSIT flow, where a meeting
+   * has to be set up ahead of time. Optional; older rows load as call-only.
+   */
+  smsOk?: boolean;
+  /**
+   * Check only. Whether the host may pay by check the NIGHT of the event.
+   * Most DJs want the check in hand and cashed BEFORE the event, so this
+   * defaults to false (a check must arrive ahead of time). Optional; older
+   * rows load as "no restriction set".
+   */
+  checkNightOf?: boolean;
+  /**
+   * Check only, and only meaningful when checkNightOf is false: how many WEEKS
+   * before the event the check must be paid/mailed, 1–10. The host is told this
+   * deadline so the DJ can deposit and clear it in time. Optional.
+   */
+  checkLeadWeeks?: number;
+  /**
+   * Check only, optional: a phone the host can call or text to arrange getting
+   * the check to the DJ (bring-it-in-person when night-of is allowed, or a
+   * hand-off before the deadline when it isn't). Separate from the mailing
+   * address in `contact`.
+   */
+  checkPhone?: string;
+  /**
+   * Check only: which contact methods the host may use on that phone to arrange
+   * a drop-off. Default both on. Drives the host-facing wording ("call", "text",
+   * or "call or text").
+   */
+  checkCall?: boolean;
+  checkText?: boolean;
+  /**
+   * Cash only. Whether the host may pay the BALANCE in cash the night of the
+   * event. Mirrors checkNightOf. When false, the host must drop the cash off
+   * ahead of time (cash can never be mailed). Optional; older rows load as
+   * "no restriction set".
+   */
+  cashNightOf?: boolean;
+  /**
+   * Cash only, and only meaningful when cashNightOf is false: how many WEEKS
+   * before the event the cash must be dropped off, 1–10. Mirrors checkLeadWeeks.
+   * Optional.
+   */
+  cashLeadWeeks?: number;
+  /**
+   * Cash + check, deposit: how long the host has to get the DEPOSIT to the DJ
+   * after it's requested, stored as the chosen label verbatim — e.g. "3 days"
+   * or "2 weeks" (options run 2–7 days, then 1–6 weeks). Shown on the deposit
+   * email and deposit confirmation page. Optional.
+   */
+  depositLeadLabel?: string;
+  /**
+   * Check only: which ways the DJ will ACCEPT the check. Each is an independent
+   * on/off toggle. Defaults: Mail is ON (undefined === on, off only when false);
+   * Meet-up and Office are OFF (undefined === off, on only when true). The host
+   * only sees the ways left on.
+   *   checkMail    — host mails the check to `contact` (mailing address)
+   *   checkMeet    — host calls/texts `checkPhone` to arrange handing it over
+   *   checkOffice  — host drops it at the office (`dropoffAddress` + `dropoffHours`)
+   */
+  checkMail?: boolean;
+  checkMeet?: boolean;
+  checkOffice?: boolean;
+  /**
+   * Cash only: which ways the DJ will accept the cash. Cash can't be mailed, so
+   * there's no mail option — just meet-up and office. Defaults: Exchange In
+   * Person is ON (undefined === on, off only when false); Office is OFF
+   * (undefined === off, on only when true).
+   *   cashMeet    — host calls/texts `handle` (the cash phone) to arrange it
+   *   cashOffice  — host drops it at the office (`dropoffAddress` + `dropoffHours`)
+   */
+  cashMeet?: boolean;
+  cashOffice?: boolean;
+}
 
-  // Aggregate "has any unsaved rail change" — reported up so the Payments tab
-  // in Booking Settings can show the unsaved dot.
-  const anyPaymentsDirty = useMemo(
-    () => (TYPE_ORDER as PaymentMethodType[]).some((t) => isDirty(t)),
-    [isDirty],
-  );
-  const onDirtyRef = useRef(onDirtyChange);
-  onDirtyRef.current = onDirtyChange;
-  useEffect(() => { onDirtyRef.current?.(anyPaymentsDirty); }, [anyPaymentsDirty]);
-  useEffect(() => () => { onDirtyRef.current?.(false); }, []);
+/** The host-facing verb for the check drop-off phone, per the DJ's toggles. */
+export function checkContactVerb(m: Pick<PaymentMethod, 'checkCall' | 'checkText'>): string {
+  const call = m.checkCall !== false;
+  const text = m.checkText !== false;
+  if (call && text) return 'call or text';
+  if (call) return 'call';
+  if (text) return 'text';
+  return 'call or text';
+}
 
-  /** Live = filled in and valid. This is exactly what the client will see. */
-  const isLive = useCallback((t: PaymentMethodType): boolean => {
-    const m = byType[t];
-    if (!m || !m.enabled) return false;
-    if (METHOD_TYPES[t].validate(m.handle || '')) return false;
-    // Both halves, or it isn't live. A green dot on a Cash rail with a number
-    // and no name would promise the client something the email can't deliver.
-    const vc = METHOD_TYPES[t].validateContact;
-    return vc ? !vc(m.contact || '') : true;
-  }, [byType]);
+export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+const digitsOf = (v: string) => v.replace(/\D/g, '');
 
-  // Same test, but against what's actually SAVED on the server — not the
-  // in-progress edits in state. Drives the Activate↔Save button and the Remove
-  // button: a rail isn't a real "active payment option" until a save succeeds,
-  // so the button stays "Activate" (and Remove stays hidden) until then. If a
-  // save fails, savedByType is unchanged, so an already-active rail stays "Save".
-  const isSavedLive = useCallback((t: PaymentMethodType): boolean => {
-    const m = savedByType[t];
-    if (!m || !m.enabled) return false;
-    if (METHOD_TYPES[t].validate(m.handle || '')) return false;
-    const vc = METHOD_TYPES[t].validateContact;
-    return vc ? !vc(m.contact || '') : true;
-  }, [savedByType]);
+export interface TypeConfig {
+  label: string;
+  /** What the DJ types. Empty = this rail has no handle at all. */
+  handleLabel: string;
+  placeholder: string;
+  /** Shown to the DJ in settings — what the client will actually have to do. */
+  hint: string;
+  validate: (v: string) => string | null;
+  /** Second field's label. Undefined = this rail doesn't have one. */
+  contactLabel?: string;
+  contactPlaceholder?: string;
+  validateContact?: (v: string) => string | null; footnote?: string;
+}
 
-  // Card is "live" when Stripe is ready; PayPal is live when EITHER the DJ
-  // connected via Option 1 (paypalReady) OR saved a manual PayPal.me/email;
-  // Venmo is ALSO live via a connected PayPal (Venmo rides on PayPal Connect),
-  // so it reads as active with no separate handle; every other rail is live once
-  // it has a saved handle.
-  const tileLive = (k: TileKey): boolean =>
-    k === 'card' ? !!card?.ready
-      : k === 'paypal' ? (paypalReady || isSavedLive(k))
-      : k === 'venmo' ? (paypalReady || isSavedLive(k))
-      : isSavedLive(k);
+export const METHOD_TYPES: Record<PaymentMethodType, TypeConfig> = {
+  card: {
+    label: 'Card',
+    // Deliberately no handle: cards aren't a payment_methods row. The DJ
+    // enables them by completing Stripe Connect onboarding, and availability
+    // is read from users.stripe_connect_ready.
+    handleLabel: '',
+    placeholder: '',
+    hint: 'Debit or credit card via Stripe. Costs you 2.9% + 30¢ per charge (the client pays face value). Requires Stripe onboarding — they\'ll ask for your SSN and bank details — and your FIRST payout takes 7–14 days (about 2 days after that). The only rail that works identically on desktop and mobile, and the only one that confirms itself.',
+    validate: () => null,
+  },
+  zelle: {
+    label: 'Zelle',
+    handleLabel: 'Email or phone',
+    placeholder: '',
+    hint: '',
+    validate: (v) => {
+      const t = v.trim();
+      if (!t) return 'Enter the email or phone your Zelle is registered to.';
+      if (isEmail(t)) return null;
+      if (digitsOf(t).length >= 10) return null;
+      return 'Must be a valid email or a 10-digit phone number.';
+    },
+  },
+  venmo: {
+    label: 'Venmo',
+    handleLabel: 'Username',
+    placeholder: 'djnova',
+    hint: 'One tap on a phone with the Venmo app — amount filled in for them.',
+    validate: (v) => {
+      const t = v.trim().replace(/^@/, '');
+      if (!t) return 'Enter your Venmo username.';
+      if (!/^[A-Za-z0-9_-]{3,30}$/.test(t)) return 'Usernames are 3–30 letters, numbers, dashes or underscores.';
+      return null;
+    },
+  },
+  cashapp: {
+    label: 'Cash App',
+    handleLabel: 'Cashtag',
+    placeholder: 'djnova',
+    hint: '',
+    validate: (v) => {
+      const t = v.trim().replace(/^\$/, '');
+      if (!t) return 'Enter your $cashtag.';
+      if (!/^[A-Za-z0-9_-]{1,20}$/.test(t)) return 'Cashtags are up to 20 letters, numbers, dashes or underscores.';
+      return null;
+    },
+  },
+  paypal: {
+    label: 'PayPal',
+    handleLabel: 'Your PayPal.me link or PayPal email',
+    placeholder: 'paypal.me/djnova',
+    hint: 'Use your PayPal.me link — the client gets a one-tap button with the amount already filled in. An email works, but they must open PayPal and send it by hand.',
+    validate: (v) => {
+      const t = v.trim();
+      if (!t) return 'Enter your PayPal.me link or PayPal email.';
+      if (isEmail(t)) return null;
+      if (/^(https?:\/\/)?(www\.)?paypal\.me\/[A-Za-z0-9._-]+\/?$/i.test(t)) return null;
+      return 'Use a paypal.me/yourname link or your PayPal email.';
+    },
+  },
+  cash: {
+    label: 'Cash',
+    handleLabel: 'Phone to call',
+    placeholder: '',
+    contactLabel: 'Ask for (optional)',
+    contactPlaceholder: '',
+    hint: '',
+    validate: (v) => {
+      const t = v.trim();
+      if (!t) return 'Enter a phone number the client can call.';
+      if (digitsOf(t).length >= 10) return null;
+      return 'Must be a 10-digit phone number.';
+    },
+    // No validateContact. A name helps, but it isn't required: cashLine()
+    // already renders "Reach out on <phone> to arrange payment." when the
+    // DJ hasn't given one. Requiring it here blocked saving EVERY other
+    // rail, with a message that named none of them.
+  },
+  check: {
+    label: 'Check',
+    handleLabel: 'Make check payable to',
+    placeholder: '',
+    contactLabel: 'Mailing address',
+    contactPlaceholder: '123 Main St, Staten Island, NY 10307',
+    hint: '',
+    validate: (v) => (v.trim() ? null : 'Who should the check be made out to?'),
+    validateContact: (v) => (v.trim() ? null : 'Where should they mail it?'),
+  },
+  other: {
+    label: 'Other',
+    handleLabel: 'Details',
+    placeholder: 'Bank transfer — sort code / account no.',
+    hint: 'Anything else you accept. The client sees exactly what you type here.',
+    validate: (v) => (v.trim() ? null : 'Describe how the client should pay.'),
+  },
+};
 
-  // Open one tile by default: the first ACTIVE (live) option in tile order —
-  // a connected card, a connected/saved PayPal, or any saved rail — or, if none
-  // is active yet, the very first tile (Card). Using tileLive (not just "has a
-  // saved handle") means a PayPal connected via onboarding counts, so the tab
-  // doesn't skip past it to the first manual rail (e.g. Venmo). Runs once after
-  // load, and never fights the DJ after that — opening a tile by hand sticks.
-  const didInitOpen = useRef(false);
-  useEffect(() => {
-    if (didInitOpen.current) return;
-    // WAIT for all three to resolve: the saved methods AND both connect-status
-    // checks. Picking before PayPal/Card readiness is known would see only saved
-    // handles and wrongly open the first manual rail (Venmo).
-    if (!loaded || !paypalStatusLoaded || !cardStatusLoaded) return;
-    didInitOpen.current = true;
-    // Just came back from PayPal onboarding → keep the PayPal tile open (the
-    // ?paypal=connected effect already selected it); don't override to a saved rail.
-    if (cameFromPaypalRef.current) { setOpenTile('paypal'); return; }
-    const firstActive = TILE_ORDER.find(tileLive);
-    setOpenTile(firstActive ?? TILE_ORDER[0]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, paypalStatusLoaded, cardStatusLoaded]);
+// Display/dropdown order for the MANUAL rails. 'card' is deliberately absent:
+// it isn't something a DJ adds as a row in settings (no handle to type), and
+// the host-facing card renders it separately, always first.
+export const TYPE_ORDER: PaymentMethodType[] =
+  ['paypal', 'venmo', 'cashapp', 'zelle', 'cash', 'check', 'other'];
 
-  function patchType(t: PaymentMethodType, next: Partial<PaymentMethod>) {
-    setFeedback(null);
-    setMethods((prev) => {
-      const i = prev.findIndex((m) => m.type === t);
-      if (i === -1) {
-        return [...prev, { id: newId(), type: t, handle: '', note: '', enabled: true, ...next }];
-      }
-      const copy = [...prev];
-      copy[i] = { ...copy[i], ...next };
-      return copy;
-    });
+/**
+ * A payment rail code → its display label for a receipt's received line
+ * ("Deposit Received (50%) — Venmo"). Covers every rail plus 'card' (which
+ * isn't a METHOD_TYPES manual row but does confirm itself). An unrecognized
+ * value is returned trimmed as-is, so an already-nice label (e.g. a manually
+ * chosen "Venmo") passes straight through. Empty/null → ''.
+ */
+export function methodDisplayLabel(code: string | null | undefined): string {
+  const t = (code || '').trim();
+  if (!t) return '';
+  const key = t.toLowerCase();
+  if (key === 'card') return 'Card';
+  if ((METHOD_TYPES as Record<string, TypeConfig>)[key]) return METHOD_TYPES[key as PaymentMethodType].label;
+  return t;
+}
+
+/** Bare handle, prefixes stripped. Stored form. */
+export function cleanHandle(m: Pick<PaymentMethod, 'type' | 'handle'>): string {
+  const t = (m.handle || '').trim();
+  if (m.type === 'venmo') return t.replace(/^@/, '');
+  if (m.type === 'cashapp') return t.replace(/^\$/, '');
+  return t;
+}
+
+/** What the client literally reads: "@djnova", "$djnova", "dj@email.com". */
+export function displayHandle(m: Pick<PaymentMethod, 'type' | 'handle'>): string {
+  const t = cleanHandle(m);
+  switch (m.type) {
+    case 'card':    return 'Pay by card';
+    case 'venmo':   return `@${t}`;
+    case 'cashapp': return `$${t}`;
+    case 'paypal':  return t.replace(/^https?:\/\//i, '');
+    // Cash now carries a number and a name — "Pay in person" threw both away
+    // and told the client nothing they didn't already know.
+    case 'cash':    return t ? `Call ${t}` : 'Pay in person';
+    default:        return t;
   }
+}
 
-  function removeType(t: PaymentMethodType) {
-    setFeedback(null);
-    setConfirmingRemove(null);
-    // Remove means "leave it blank" — stop the account auto-fill from silently
-    // re-populating this tile the next time it's opened.
-    autofillOff.current.add(t);
-    // PayPal: Remove just clears the Option 2 (PayPal.me / email) input and
-    // leaves the tile open on the page — it doesn't tear the whole PayPal
-    // method off the grid (Option 1 Connect lives in the same tile). Clearing
-    // the handle also re-enables the Connect button.
-    // Either way we persist the result immediately so the change is saved and
-    // the page doesn't get stuck behind the unsaved-changes guard.
-    if (t === 'paypal') {
-      const next = methods.map((m) => (m.type === t ? { ...m, handle: '', contact: '' } : m));
-      setMethods(next);
-      void persistClean(buildClean(next), '✓ Removed.');
-      return;
+/** Amounts in links: 600 not 600.00, but 41.60 stays 41.60. */
+function linkAmount(amount: number): string {
+  return Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
+}
+
+/**
+ * The tappable link that opens the app with amount + recipient loaded.
+ * Returns null when the rail genuinely cannot be linked (Zelle always; PayPal
+ * when the DJ gave an email rather than a PayPal.me link; cash/check/other).
+ * Callers MUST handle null by showing the handle to copy instead.
+ */
+export function buildPayLink(m: PaymentMethod, amount: number, reference: string): string | null {
+  // Card NEVER has a static URL: every payment gets a fresh Stripe Checkout
+  // session created server-side (/api/payments { action: 'checkout' }), so
+  // there is nothing to build here. Callers render a button that POSTs and
+  // redirects to the returned session URL — not a link.
+  if (m.type === 'card') return null;
+  const h = cleanHandle(m);
+  if (!h && m.type !== 'cash') return null;
+  const amt = linkAmount(amount);
+
+  switch (m.type) {
+    case 'venmo':
+      // note= carries the reference so the DJ can match the payment.
+      return `https://venmo.com/${encodeURIComponent(h)}?txn=pay&amount=${amt}&note=${encodeURIComponent(reference)}`;
+    case 'cashapp':
+      // Cash App deprecated amount-prefill; the /amount segment is ignored and
+      // can stop the link resolving the profile at all. Clean canonical profile
+      // URL (with the $) so the recipient loads.
+      return `https://cash.app/$${h}`;
+    case 'paypal': {
+      const mm = h.match(/paypal\.me\/([A-Za-z0-9._-]+)/i);
+      // An email has no link form — deliberately null.
+      return mm ? `https://paypal.me/${mm[1]}/${amt}` : null;
     }
-    const next = methods.filter((m) => m.type !== t);
-    setMethods(next);
-    setOpenTile(null);
-    void persistClean(buildClean(next), '✓ Removed.');
+    default:
+      return null; // zelle, cash, check, other
   }
+}
 
-  const firstError = (TYPE_ORDER
-    .map((t) => {
-      const m = byType[t];
-      if (!m || !m.enabled) return null;
-      // A row that exists but is entirely empty is a tile the DJ opened and
-      // walked away from — not an error to shout about. It's dropped on save.
-      // BUT a check/cash tile with other fields filled in (balance answer,
-      // address, phone, toggles) is a real in-progress option — if we treat it
-      // as "empty" and let save() run, buildClean drops it for the missing
-      // handle and every field the DJ typed vanishes. So require the handle
-      // (payable-to / cash name) instead of silently discarding.
-      if (!(m.handle || '').trim() && METHOD_TYPES[t].handleLabel) {
-        if ((t === 'check' || t === 'cash') && t === openTile) {
-          const hasOther = !!((m.contact || '').trim() || (m.dropoffAddress || '').trim()
-            || (m.dropoffHours || '').trim() || (m.checkPhone || '').trim()
-            || m.checkNightOf !== undefined || m.cashNightOf !== undefined
-            || m.checkMail === false || m.checkMeet === true || m.checkOffice === true
-            || m.cashMeet === false || m.cashOffice === true);
-          if (hasOther) {
-            return t === 'check'
-              ? 'Enter who the check should be made payable to.'
-              : 'Enter the number clients should use for cash.';
-          }
-        }
-        return null;
-      }
-      const e = METHOD_TYPES[t].validate(m.handle || '');
-      if (e) return e;
-      // The night-of question is only enforced for the tile the DJ is actively
-      // editing — otherwise an unanswered Cash rail would block saving the Check
-      // rail (and show a "cash" error on the check page). Each tile validates
-      // its own balance question when it's the one open.
-      // Check must have the night-of question answered (yes or no) before it
-      // can be saved — it changes the whole flow the host is shown.
-      if (t === openTile && t === 'check' && m.checkNightOf === undefined) {
-        return 'Answer whether the host can pay the balance by check the day of the event.';
-      }
-      // If night-of isn't allowed, a lead time must be chosen.
-      if (t === openTile && t === 'check' && m.checkNightOf === false && m.checkLeadWeeks == null) {
-        return 'Choose how far in advance the check must be received.';
-      }
-      // When the DJ requires a deposit (Booking Settings), the deposit-lead
-      // dropdown is mandatory — the host needs a deadline for it.
-      if (t === openTile && t === 'check' && depositRequired && !(m.depositLeadLabel || '').trim()) {
-        return 'Choose how long the host has to get you the deposit.';
-      }
-      // A way to receive the check must exist when a deposit is required (it's
-      // paid ahead) OR the balance can't be paid the day of the event. A way
-      // only counts if it would actually show the host an option on the pay
-      // page: Mail It (unless turned off), Exchange In Person WITH a phone, or
-      // Drop Off At Office WITH an address. A toggle on with its field blank is
-      // dropped by the pay page, so it can't count here either.
-      if (t === openTile && t === 'check' && (depositRequired || m.checkNightOf === false)
-        && !(
-          m.checkMail !== false
-          || (m.checkMeet === true && !!(m.checkPhone || '').trim())
-          || (m.checkOffice === true && !!(m.dropoffAddress || '').trim())
-        )) {
-        return "Pick at least one way the host can get you the check — and add the phone or address it needs.";
-      }
-      // Cash mirrors check: the night-of question must be answered, and a lead
-      // time chosen when the host can't pay in cash the day of the event.
-      if (t === openTile && t === 'cash' && m.cashNightOf === undefined) {
-        return 'Answer whether the host can pay the balance in cash the day of the event.';
-      }
-      if (t === openTile && t === 'cash' && m.cashNightOf === false && m.cashLeadWeeks == null) {
-        return 'Choose how far in advance the cash must be dropped off.';
-      }
-      // Cash mirrors check: deposit-lead required when a deposit is required,
-      // and a way to receive the cash required when deposit or no-night-of.
-      if (t === openTile && t === 'cash' && depositRequired && !(m.depositLeadLabel || '').trim()) {
-        return 'Choose how long the host has to get you the deposit.';
-      }
-      if (t === openTile && t === 'cash' && (depositRequired || m.cashNightOf === false)
-        && !(m.cashMeet !== false || m.cashOffice === true)) {
-        return "Pick at least one way you'll accept the cash.";
-      }
-      // A phone with no name is half a Cash rail: the client rings a stranger
-      // and says "...hi?". Both halves or neither.
-      const vc = METHOD_TYPES[t].validateContact;
-      return vc ? vc(m.contact || '') : null;
-    })
-    .find((e) => e)) || null;
+/** Can this method be rendered as a real "tap to pay" button right now? */
+export function isLinkable(m: PaymentMethod): boolean {
+  // No static link exists for card — checkout is a server round-trip.
+  if (m.type === 'card') return false;
+  if (m.type === 'venmo' || m.type === 'cashapp') return !!cleanHandle(m);
+  if (m.type === 'paypal') return /paypal\.me\//i.test(m.handle || '');
+  return false;
+}
 
-  // Clearing a previously-saved rail's handle means "I don't want this method
-  // anymore" — the DJ emptied the field instead of hitting Remove. That reads
-  // as a dirty edit the per-tile Save can't commit (empty rails aren't saved),
-  // so it would sit forever as a phantom "unsaved change" and trap the leave
-  // guard. Detect it and persist the removal automatically (buildClean drops
-  // empty rails), keeping the tile open so the DJ sees it's now an "add" slot.
-  // Debounced so clearing-to-retype doesn't nuke the saved value mid-edit.
-  useEffect(() => {
-    if (!loaded || saving || firstError) return;
-    const cleared = (TYPE_ORDER as PaymentMethodType[]).some((t) => {
-      const cur = byType[t];
-      const saved = savedByType[t];
-      return !!cur && !!saved && METHOD_TYPES[t].handleLabel !== '' && !cleanHandle(cur) && !!cleanHandle(saved);
-    });
-    if (!cleared) return;
-    const timer = setTimeout(() => { void persistClean(buildClean(methods), '✓ Removed.'); }, 650);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [byType, savedByType, loaded, saving, firstError]);
+/**
+ * Venmo's link only completes inside the phone app. Everything else that's
+ * linkable works on desktop too. Drives the "scan this with your phone" QR.
+ */
+export function isMobileOnly(m: PaymentMethod): boolean {
+  return m.type === 'venmo';
+}
 
-  // Switching to a different tile clears the "attempted" red state so a freshly
-  // opened tile never opens pre-scolded.
-  useEffect(() => { setAttempted(false); setConfirmingRemove(null); }, [openTile]);
+/**
+ * Cash, as one line for the client: who to call, and who to ask for.
+ *
+ * The name is optional. With one, the client knows who to ask for instead of
+ * standing in a venue holding $600 and asking strangers; without one they still
+ * get a number and an instruction. Shared here so the booking card and the
+ * email can't word it differently.
+ */
+export function cashLine(m: Pick<PaymentMethod, 'handle' | 'contact'>, allowText = false): string {
+  const phone = (m.handle || '').trim();
+  const who = (m.contact || '').trim();
+  if (!phone) return 'Pay in person.';
+  // "via call or text" only when the DJ opted in (deposit flow); otherwise the
+  // number is call-only. An instruction, not a fact: cash can't hold a date on
+  // its own, someone has to actually meet.
+  const how = allowText ? 'via call or text ' : '';
+  if (!who) return `Reach out ${how}on ${phone} to arrange payment.`;
+  return `Reach out to ${who} ${how}on ${phone} to arrange payment.`;
+}
 
-  // Auto-fill cash/check contact details from the DJ's account when they open
-  // that tile — the phone (cash + check) and mailing address (check) — so the
-  // common case needs no "Apply" tap. Only fills EMPTY fields on open, never
-  // overwrites what the DJ typed or cleared, and only when the account has it.
-  // Once the DJ hits Remove on a tile, we stop auto-filling it for the rest of
-  // the session — Remove means "leave it blank", not "blank it and refill it".
-  useEffect(() => {
-    if (!loaded) return;
-    if (openTile !== 'cash' && openTile !== 'check') return;
-    const t = openTile;
-    if (autofillOff.current.has(t)) return;
-    const cur = byType[t];
-    const patch: Partial<PaymentMethod> = {};
-    if (t === 'cash') {
-      if (accountPhone && !(cur?.handle || '').trim()) patch.handle = accountPhone;
-    } else {
-      if (accountAddress && !(cur?.contact || '').trim()) patch.contact = accountAddress;
-      if (accountPhone && !(cur?.checkPhone || '').trim()) patch.checkPhone = accountPhone;
-    }
-    if (Object.keys(patch).length) patchType(t, patch);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openTile, loaded, accountPhone, accountAddress]);
+/**
+ * The optional "drop it at my office" half of Cash, as one line — or null when
+ * the DJ hasn't offered one.
+ *
+ * Shared so the booking card and the email can't word it differently.
+ */
+export function cashDropoff(m: Pick<PaymentMethod, 'dropoffAddress' | 'dropoffHours'>): string | null {
+  const addr = (m.dropoffAddress || '').trim();
+  if (!addr) return null;
+  const hrs = (m.dropoffHours || '').trim();
+  // The hours ride WITH the address, never as a separate line that can get
+  // separated from it. "Drop it at 123 Main St" on its own is how someone ends
+  // up at a locked door on a Sunday.
+  return hrs ? `${addr} — open ${hrs}` : addr;
+}
 
-  // Build the server payload from an explicit list (not just current state), so
-  // an action that changes the list — Remove — can persist the post-change list
-  // in the same tick instead of waiting for a state round-trip.
-  function buildClean(list: PaymentMethod[]) {
-    return list
-      .filter((m) => METHOD_TYPES[m.type].handleLabel === '' || !!cleanHandle(m))
-      .map((m) => ({
-        id: m.id,
-        type: m.type,
-        handle: cleanHandle(m),
-        note: (m.note || '').trim(),
-        enabled: true,
-        ...(METHOD_TYPES[m.type].contactLabel ? { contact: (m.contact || '').trim() } : {}),
-        ...((m.type === 'cash' || m.type === 'check') && (m.dropoffAddress || '').trim()
-          ? { dropoffAddress: (m.dropoffAddress || '').trim(), dropoffHours: (m.dropoffHours || '').trim() }
-          : {}),
-        ...(m.type === 'cash' ? { smsOk: m.smsOk !== false } : {}),
-        ...(m.type === 'cash' && m.cashMeet === false ? { cashMeet: false } : {}),
-        ...(m.type === 'cash' && m.cashOffice === true ? { cashOffice: true } : {}),
-        // Cash mirrors check's balance rule: can the host pay in cash the night
-        // of the event, and (if not) how many weeks ahead must it be dropped off.
-        // Stored explicitly (even false) so the host cash page can rely on it.
-        ...(m.type === 'cash'
-          ? {
-              cashNightOf: m.cashNightOf === true,
-              ...(m.cashNightOf ? {} : { cashLeadWeeks: m.cashLeadWeeks ?? 2 }),
-            }
-          : {}),
-        // Deposit lead time (cash + check): how long the host has to get the
-        // deposit to the DJ once it's requested. Stored when the DJ picked one.
-        ...((m.type === 'cash' || m.type === 'check') && m.depositLeadLabel != null
-          ? { depositLeadLabel: m.depositLeadLabel }
-          : {}),
-        // Check: whether the host may pay the night of the event, and (if not)
-        // how many weeks ahead they must pay. checkNightOf is stored explicitly
-        // (even false) so the check page can rely on it.
-        ...(m.type === 'check'
-          ? {
-              checkNightOf: m.checkNightOf === true,
-              ...(m.checkNightOf ? {} : { checkLeadWeeks: m.checkLeadWeeks ?? 2 }),
-              ...((m.checkPhone || '').trim() ? { checkPhone: (m.checkPhone || '').trim() } : {}),
-              ...(m.checkCall === false ? { checkCall: false } : {}),
-              ...(m.checkText === false ? { checkText: false } : {}),
-              ...(m.checkMail === false ? { checkMail: false } : {}),
-              ...(m.checkMeet === true ? { checkMeet: true } : {}),
-              ...(m.checkOffice === true ? { checkOffice: true } : {}),
-            }
-          : {}),
+// Street-type words that end the first line of a US mailing address.
+const STREET_SUFFIXES = new Set([
+  'street', 'st', 'avenue', 'ave', 'road', 'rd', 'boulevard', 'blvd', 'drive', 'dr',
+  'lane', 'ln', 'court', 'ct', 'place', 'pl', 'way', 'terrace', 'ter', 'circle', 'cir',
+  'square', 'sq', 'parkway', 'pkwy', 'highway', 'hwy', 'loop', 'trail', 'trl', 'row',
+  'plaza', 'alley', 'crossing', 'path', 'pike', 'run', 'walk',
+]);
+
+/**
+ * Split a check "Mail to" address into display lines so it reads like a real
+ * mailing block (street on line 1, city/state/zip on line 2) instead of one
+ * long run-on. If the DJ already typed newlines, those are honored as-is.
+ * Otherwise we break after the last street-type word (Place, St, Ave…). Falls
+ * back to a single line when no street word is found.
+ */
+export function splitMailAddress(raw: string): string[] {
+  const s = (raw || '').trim();
+  if (!s) return [];
+  if (s.includes('\n')) return s.split('\n').map((x) => x.trim()).filter(Boolean);
+  const words = s.split(/\s+/);
+  let breakAfter = -1;
+  for (let i = 0; i < words.length - 1; i++) {
+    if (STREET_SUFFIXES.has(words[i].replace(/[.,]/g, '').toLowerCase())) breakAfter = i;
+  }
+  if (breakAfter >= 0 && breakAfter < words.length - 1) {
+    return [words.slice(0, breakAfter + 1).join(' '), words.slice(breakAfter + 1).join(' ')];
+  }
+  return [s];
+}
+
+/**
+ * What the client includes with their check so the DJ can match it.
+ *
+ * Deliberately NOT "write it on the memo line": a memo line is one short field
+ * that a date and a venue name often won't fit, and plenty of people are
+ * writing from a book where it's already used. "Include it" leaves them free to
+ * put it on a note, the envelope, or the memo if there's room.
+ *
+ * A check arrives days later in an envelope with nothing on it but an amount.
+ * The reference code (GDC-1A2B-D) means nothing to the client and they'll
+ * mistype it; the event date and venue are things they already know and can't
+ * get wrong. That's what makes an envelope matchable to a booking.
+ *
+ * Falls back to the reference when we don't have the booking to hand.
+ */
+export function checkMemo(eventDate?: string | null, venueName?: string | null, reference?: string): string {
+  const parts: string[] = [];
+  if (eventDate) {
+    const d = new Date(eventDate);
+    if (!Number.isNaN(d.getTime())) {
+      // timeZone:'UTC' is load-bearing. event_date is a plain 'YYYY-MM-DD',
+      // which Date parses as UTC midnight — rendered in any US timezone that's
+      // the DAY BEFORE. A check memo reading "Jul 23" for a July 24 wedding is
+      // worse than no memo: it matches the wrong booking, or none.
+      parts.push(d.toLocaleDateString('en-US', {
+        month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
       }));
-  }
-
-  // Persist a cleaned list and sync BOTH methods + savedMethods so the parent's
-  // unsaved-changes guard sees a clean slate (no phantom "unsaved" after Remove).
-  async function persistClean(clean: ReturnType<typeof buildClean>, successMsg = '✓ Saved.') {
-    setSaving(true);
-    setFeedback(null);
-    try {
-      const res = await fetch('/api/dj/payment-methods', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ methods: clean }),
-      });
-      const jr = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-      if (!res.ok || !jr.ok) throw new Error(jr.error || 'Could not save.');
-      setMethods(clean);
-      setSavedMethods(clean);
-      setFeedback({ msg: successMsg, ok: true });
-      setTimeout(() => setFeedback(null), 2500);
-      try { window.dispatchEvent(new Event('gdc-setup-progress')); } catch { /* no-op */ }
-    } catch (e) {
-      setFeedback({ msg: e instanceof Error ? e.message : 'Could not save.', ok: false });
-    } finally {
-      setSaving(false);
     }
   }
+  if (venueName) parts.push(venueName);
+  if (parts.length > 0) return parts.join(' \u00b7 ');
+  return reference || '';
+}
 
-  // Closing a tile must never leave the section stranded as "unsaved". If the
-  // open edits are valid, persist them; if something's half-filled (a
-  // validation error), discard the in-progress edits back to what's saved.
-  // Either way the section ends clean, so the leave-guard won't nag over a
-  // value the DJ already walked away from.
-  function closeTile() {
-    if (firstError) {
-      setMethods(savedMethods);          // discard invalid in-progress edits
-    } else if (anyPaymentsDirty) {
-      void persistClean(buildClean(methods));
-    }
-    setOpenTile(null);
-    setAttempted(false);                  // a freshly reopened tile isn't "attempted"
+/** One-line instruction for a rail we cannot link. */
+export function copyInstruction(m: PaymentMethod): string {
+  switch (m.type) {
+    case 'zelle':  return 'Open your bank app, choose Zelle, and send to:';
+    case 'paypal': return 'Open PayPal, choose Send, and send to:';
+    case 'cash':   return 'Pay in person. Call to arrange:';
+    case 'check':  return 'Make the check payable to:';
+    default:       return 'Send payment to:';
   }
+}
 
-  async function save() {
-    // Mark that a save was attempted so an unanswered check question can turn
-    // red (the button stays clickable precisely so this can fire).
-    setAttempted(true);
-    if (firstError) {
-      setFeedback({ msg: firstError, ok: false });
-      // The field that triggered the error can be scrolled off the top (the DJ
-      // clicked Save at the bottom). Bring the panel back into view so the red
-      // hero / field they need to fix is on screen.
-      panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      return;
-    }
-    setSaving(true);
-    setFeedback(null);
-    try {
-      // Only real, filled-in rails get written. An opened-but-empty tile
-      // vanishes rather than persisting as a broken option a client could see.
-      const clean = TYPE_ORDER
-        .map((t) => byType[t])
-        .filter((m): m is PaymentMethod => !!m)
-        .filter((m) => METHOD_TYPES[m.type].handleLabel === '' || !!cleanHandle(m))
-        .map((m) => ({
-          id: m.id,
-          type: m.type,
-          handle: cleanHandle(m),
-          note: (m.note || '').trim(),
-          enabled: true,
-          // Only written when the rail actually has a second field, so a Venmo
-          // row doesn't carry a stray empty `contact` forever.
-          ...(METHOD_TYPES[m.type].contactLabel ? { contact: (m.contact || '').trim() } : {}),
-          // Cash + check, and only when the DJ actually filled one in — an empty
-          // string here would make the drop-off readers think there's an address.
-          ...((m.type === 'cash' || m.type === 'check') && (m.dropoffAddress || '').trim()
-            ? {
-                dropoffAddress: (m.dropoffAddress || '').trim(),
-                dropoffHours: (m.dropoffHours || '').trim(),
-              }
-            : {}),
-          ...(m.type === 'cash' ? { smsOk: m.smsOk !== false } : {}),
-        ...(m.type === 'cash' && m.cashMeet === false ? { cashMeet: false } : {}),
-        ...(m.type === 'cash' && m.cashOffice === true ? { cashOffice: true } : {}),
-          ...(m.type === 'cash'
-            ? {
-                cashNightOf: m.cashNightOf === true,
-                ...(m.cashNightOf ? {} : { cashLeadWeeks: m.cashLeadWeeks ?? 2 }),
-              }
-            : {}),
-          ...((m.type === 'cash' || m.type === 'check') && m.depositLeadLabel != null
-            ? { depositLeadLabel: m.depositLeadLabel }
-            : {}),
-          ...(m.type === 'check'
-            ? {
-                checkNightOf: m.checkNightOf === true,
-                ...(m.checkNightOf ? {} : { checkLeadWeeks: m.checkLeadWeeks ?? 2 }),
-                ...((m.checkPhone || '').trim() ? { checkPhone: (m.checkPhone || '').trim() } : {}),
-                ...(m.checkCall === false ? { checkCall: false } : {}),
-                ...(m.checkText === false ? { checkText: false } : {}),
-                ...(m.checkMail === false ? { checkMail: false } : {}),
-                ...(m.checkMeet === true ? { checkMeet: true } : {}),
-                ...(m.checkOffice === true ? { checkOffice: true } : {}),
-              }
-            : {}),
-        }));
-      // OWNER-ONLY on the server. No team member of any role may change where
-      // money lands — the endpoint rejects non-owners, so this is airtight
-      // regardless of how the editor was reached.
-      const res = await fetch('/api/dj/payment-methods', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ methods: clean }),
-      });
-      const jr = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-      if (!res.ok || !jr.ok) throw new Error(jr.error || 'Could not save.');
-      setMethods(clean);
-      setSavedMethods(clean);
-      setFeedback({ msg: '✓ Saved.', ok: true });
-      setTimeout(() => setFeedback(null), 2500);
-      // Nudge the setup checklist to re-check the Payments step now that a rail
-      // is saved — otherwise its green check waits for a full page reload.
-      try { window.dispatchEvent(new Event('gdc-setup-progress')); } catch { /* no-op */ }
-    } catch (e) {
-      setFeedback({ msg: e instanceof Error ? e.message : 'Could not save.', ok: false });
-    } finally {
-      setSaving(false);
-    }
-  }
+/**
+ * Reference code for the payment memo. Derived, never stored — stable for a
+ * given booking + kind. Without it a DJ with three $600 deposits in a week
+ * cannot tell which incoming Zelle belongs to which booking.
+ *   GDC-1A2B-D  (deposit)   GDC-1A2B-B  (balance/invoice)
+ */
+export function referenceCode(bookingId: string, kind: string): string {
+  const short = (bookingId || '').replace(/-/g, '').slice(0, 4).toUpperCase();
+  const suffix = kind === 'balance' ? 'B' : kind === 'deposit' ? 'D' : 'X';
+  return `GDC-${short}-${suffix}`;
+}
 
-  // Field titles are white. They name what you're being asked for — the one
-  // thing you have to read to fill the form in — and muted grey put them below
-  // the placeholder text they're labelling.
-  const label: React.CSSProperties = {
-    fontFamily: 'inherit',
-    fontSize: '.74rem',
-    letterSpacing: '.03em',
-    textTransform: 'uppercase',
-    fontWeight: 600,
-    color: 'var(--white)',
-    marginBottom: '.35rem',
-    display: 'block',
-  };
-  // Readable label for full-sentence questions — the all-caps mono `label`
-  // above works for short tags ("PAYABLE TO") but is hard to read on a whole
-  // sentence, so questions use sentence case in the normal sans font.
-  const qLabel: React.CSSProperties = {
-    fontFamily: 'inherit',
-    fontSize: '.82rem',
-    letterSpacing: 'normal',
-    textTransform: 'none',
-    color: 'var(--white)',
-    marginBottom: '.35rem',
-    display: 'block',
-    fontWeight: 600,
-  };
-  const field: React.CSSProperties = {
-    width: '100%',
-    background: 'var(--deep)',
-    border: '1px solid var(--border)',
-    borderRadius: 6,
-    color: 'var(--white)',
-    padding: '.55rem .75rem',
-    fontFamily: "'DM Sans', sans-serif",
-    fontSize: '.88rem',
-    outline: 'none',
-  };
-  const btn = (primary: boolean, enabled = true): React.CSSProperties => ({
-    fontFamily: "'Space Mono', monospace",
-    fontSize: '.65rem',
-    letterSpacing: '.08em',
-    textTransform: 'uppercase',
-    padding: '.6rem 1.2rem',
-    borderRadius: 6,
-    // Secondary (Close / Remove / an already-saved Save) used var(--muted) text
-    // on a var(--border) outline — both so close to the panel colour the button
-    // was nearly invisible. A brighter border, a faint fill, and white text make
-    // it read as a control without competing with the neon primary.
-    border: primary ? 'none' : '1px solid rgba(255,255,255,.4)',
-    background: primary ? 'var(--neon)' : 'rgba(255,255,255,.06)',
-    color: primary ? 'var(--black)' : 'var(--white)',
-    fontWeight: primary ? 700 : 600,
-    cursor: enabled ? 'pointer' : 'default',
-    opacity: enabled ? 1 : 0.45,
-  });
+/**
+ * Stripe minor-unit conversion. Most currencies are 2-decimal (USD → cents, ×100),
+ * but a handful are ZERO-DECIMAL (JPY, KRW, …): Stripe wants the whole-unit amount
+ * with NO ×100. Using ×100 for those overcharges the payer 100× — and because the
+ * confirm side divides back by the same factor, it reconciles silently. These two
+ * helpers are the single source of truth for both the charge amount and reading it
+ * back, so the two sides can never disagree.
+ * Ref: https://stripe.com/docs/currencies#zero-decimal
+ */
+export const STRIPE_ZERO_DECIMAL = new Set([
+  'bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', 'krw', 'mga',
+  'pyg', 'rwf', 'ugx', 'vnd', 'vuv', 'xaf', 'xof', 'xpf',
+]);
 
-  // Debounced address lookup for the Cash/Check address fields. Under 5 chars
-  // searchAddresses returns nothing, so don't even fire.
-  function runAddrSearch(val: string) {
-    if (addrTimer.current) clearTimeout(addrTimer.current);
-    if (val.trim().length < 3) { setAddrSug([]); setShowAddrSug(false); return; }
-    addrTimer.current = setTimeout(async () => {
-      // Country CODE, not name — exactly how the booking form calls it.
-      const cc = COUNTRY_CODES_ADDR[accountCountry] || null;
-      const results = await searchAddresses(val.trim(), cc);
-      setAddrSug(results);
-      setShowAddrSug(results.length > 0);
-    }, 350);
-  }
+/** Dollars/major units in the DB → the integer Stripe expects for this currency. */
+export function toStripeMinor(amountMajor: number, currency: string): number {
+  const cur = (currency || 'USD').toLowerCase();
+  return STRIPE_ZERO_DECIMAL.has(cur) ? Math.round(amountMajor) : Math.round(amountMajor * 100);
+}
 
-  // One address input with the type-ahead dropdown, reused by both the Cash
-  // office field and the Check mailing field so they behave identically.
-  const addressField = (opts: {
-    value: string; onChange: (v: string) => void; placeholder: string;
-    autoFocus?: boolean; invalid?: boolean;
-  }) => (
-    // Input + country picker side by side — the same pairing the booking form
-    // uses. The country biases the address search (and is what the booking
-    // page shows), so it lives right next to the box it affects.
-    <div style={{ display: 'flex', gap: '.4rem', alignItems: 'stretch' }}>
-      <div style={{ position: 'relative', flex: 1 }}>
-        <input
-          value={opts.value}
-          autoFocus={opts.autoFocus}
-          placeholder={opts.placeholder}
-          autoComplete="off"
-          onChange={(e) => { opts.onChange(e.target.value); runAddrSearch(e.target.value); }}
-          onFocus={() => { if (addrSug.length > 0) setShowAddrSug(true); }}
-          onBlur={() => setTimeout(() => setShowAddrSug(false), 150)}
-          style={{ ...field, borderColor: opts.invalid ? '#ff6b6b' : 'var(--border)' }}
-        />
-        {showAddrSug && addrSug.length > 0 && (
-          <div style={{
-            position: 'absolute', zIndex: 5, top: '100%', left: 0, right: 0,
-            background: 'var(--deep)', border: '1px solid var(--border)',
-            borderRadius: 6, marginTop: 2, maxHeight: 200, overflowY: 'auto',
-          }}>
-            {addrSug.map((sg, i) => (
-              <div
-                key={i}
-                onMouseDown={(e) => { e.preventDefault(); opts.onChange(sg.display); setAddrSug([]); setShowAddrSug(false); }}
-                style={{
-                  padding: '.5rem .6rem', cursor: 'pointer', fontSize: '.8rem',
-                  color: 'var(--white)',
-                  borderBottom: i < addrSug.length - 1 ? '1px solid var(--border)' : 'none',
-                }}
-              >
-                {sg.display}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-      <select
-        value={accountCountry}
-        onChange={(e) => { setAccountCountry(e.target.value); setAddrSug([]); setShowAddrSug(false); }}
-        aria-label="Country for address search"
-        style={{ ...field, width: 'auto', flex: '0 0 auto', padding: '.55rem .4rem', cursor: 'pointer' }}
-      >
-        {COUNTRIES.filter((c) => c !== 'Other').map((c) => (
-          <option key={c} value={c}>
-            {COUNTRY_FLAGS[c] || '🌍'} {(COUNTRY_CODES_ADDR[c] || '??').toUpperCase()}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
+/** Stripe's integer amount (amount_total) → major units for the DB ledger. */
+export function fromStripeMinor(amountMinor: number, currency: string): number {
+  const cur = (currency || 'USD').toLowerCase();
+  const major = STRIPE_ZERO_DECIMAL.has(cur) ? amountMinor : amountMinor / 100;
+  return Number(major.toFixed(2));
+}
 
-  // Non-owner (team member): show a read-only lock instead of the editor.
-  // The server also rejects the save (403), so this is defense in depth.
-  if (isOwner === false) {
-    return (
-      <div className={styles.sectionCard}>
-        <div className={styles.sectionHeader}>
-          <div className={styles.sectionTitle}>Payment Methods</div>
-        </div>
-        <div className={styles.sectionBody}>
-          <p className={styles.bodyHint}>
-            Only the account owner can view or change payment options — where a
-            booking&rsquo;s money is sent. Ask the owner to update these.
-          </p>
-        </div>
-      </div>
-    );
-  }
+/**
+ * Stripe's minimum charge is roughly $0.50 — but that floor is meaningless for a
+ * zero-decimal currency (¥0.50 isn't a thing). For those, require at least 1 whole
+ * unit; otherwise keep the ~0.50 major-unit floor.
+ */
+export function belowStripeMinimum(amountMajor: number, currency: string): boolean {
+  const cur = (currency || 'USD').toLowerCase();
+  return STRIPE_ZERO_DECIMAL.has(cur) ? amountMajor < 1 : amountMajor < 0.5;
+}
 
-  if (!loaded || isOwner === null) {
-    return (
-      <div className={styles.sectionCard}>
-        <div className={styles.sectionHeader}>
-          <div className={styles.sectionTitle}>Payment Methods</div>
-        </div>
-        <div className={styles.sectionBody}>
-          <p className={styles.bodyHint}>Loading…</p>
-        </div>
-      </div>
-    );
-  }
-
-  // Rails the provider locks to specific currencies. Anything not listed
-  // (PayPal is multi-currency; cash/check/card are the DJ's own) accepts any.
-  const RAIL_ALLOWED_CURRENCIES: Partial<Record<PaymentMethodType, string[]>> = {
-    venmo: ['USD'], zelle: ['USD'], cashapp: ['USD', 'GBP'],
-  };
-  // Live rails that can't represent the DJ's chosen currency — a client paying
-  // with them would be charged in the rail's own currency, not the DJ's.
-  const currencyMismatches = (TYPE_ORDER as PaymentMethodType[])
-    .filter((t) => isLive(t))
-    .map((t) => ({ t, allowed: RAIL_ALLOWED_CURRENCIES[t] }))
-    .filter((x) => x.allowed && !x.allowed.includes(rateCurrency))
-    .map((x) => ({ label: METHOD_TYPES[x.t].label, allowed: (x.allowed as string[]).join(' or ') }));
-
-  const liveCount = TILE_ORDER.filter(tileLive).length;
-
-  return (
-    <div className={styles.sectionCard}>
-      <SectionBanner
-        icon="payments"
-        title="Payment Methods"
-        subtitle="Pick the ways you want to get paid. Clients choose whichever suits them — you're never handcuffing them to one. Money goes straight to you; Global DJ Connect never touches it and takes no cut."
-      />
-      <div className={styles.sectionBody}>
-
-        {/* Currency mismatch — Venmo/Zelle are USD-only, Cash App US/UK. If the
-            DJ prices in a currency one of their live rails can't represent, the
-            client gets charged in the rail's currency instead. Warn, don't
-            block — the DJ may still want to offer it. */}
-        {rateCurrency !== 'USD' && currencyMismatches.length > 0 && (
-          <p style={{ margin: '0 0 .5rem', padding: '.6rem .7rem', borderRadius: 6, background: 'transparent', border: '1px solid rgba(245,166,35,.5)', color: '#f5a623', fontSize: '.75rem', lineHeight: 1.5 }}>
-            You price in <strong>{rateCurrency}</strong>, but{' '}
-            {currencyMismatches.map((m, i) => (
-              <span key={m.label}>
-                {i > 0 ? (i === currencyMismatches.length - 1 ? ' and ' : ', ') : ''}
-                <strong>{m.label}</strong> only accepts {m.allowed}
-              </span>
-            ))}
-            {' '}— a client paying that way is charged in that currency, not {rateCurrency}.
-          </p>
-        )}
-
-        {/* ── Two-column layout ──────────────────────────────────────
-            LEFT: a vertical list of the rails (brand mark + name + a green
-            check on live rails; the open rail's row is highlighted).
-            RIGHT: the setup panel for whichever rail is open. */}
-        {/* On phones the two columns stack: the rail list full-width on top, the
-            open rail's setup panel full-width below (the 200px + 1fr grid
-            otherwise crushes the panel into a sliver). */}
-        <style>{`@media (max-width:640px){.gdc-pay-grid{grid-template-columns:1fr !important}}`}</style>
-        <div
-          className="gdc-pay-grid"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: compactRail ? '76px 1fr' : '190px 1fr',
-            gap: '1rem',
-            margin: '1rem 0 .25rem',
-            alignItems: 'start',
-          }}
-        >
-          {/* LEFT — the rail list */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '.35rem' }}>
-          {TILE_ORDER.map((k) => {
-            const live = tileLive(k);
-            const open = openTile === k;
-            // Rails the provider locks to currencies the DJ isn't pricing in
-            // (Venmo/Zelle USD-only, Cash App US/UK) are disabled — a client
-            // couldn't actually pay in the DJ's currency through them.
-            const allowedCur = k !== 'card' ? RAIL_ALLOWED_CURRENCIES[k as PaymentMethodType] : undefined;
-            const blocked = !!allowedCur && !allowedCur.includes(rateCurrency);
-            return (
-              <button
-                key={k}
-                type="button"
-                onClick={() => { if (!blocked) { setShowReminders(false); setOpenTile(open ? null : k); } }}
-                disabled={blocked}
-                // Logo-only list to save space — the brand mark is the label.
-                // Full name shows on hover; a blocked rail says why instead.
-                title={blocked ? `${TILE_LABEL[k]} — ${(allowedCur as string[]).join('/')} only, not available for ${rateCurrency}` : TILE_LABEL[k]}
-                style={{
-                  position: 'relative',
-                  display: 'flex', alignItems: 'center',
-                  justifyContent: compactRail ? 'center' : 'flex-start',
-                  gap: compactRail ? 0 : '.6rem',
-                  width: '100%',
-                  padding: compactRail ? '.5rem' : '.5rem .65rem',
-                  borderRadius: 8,
-                  // The open row is highlighted (teal-tinted fill + teal border);
-                  // every other row is a plain list item on the panel background.
-                  border: open
-                    ? '1px solid rgba(34,227,173,.4)'
-                    : '1px solid rgba(255,255,255,.08)',
-                  background: blocked
-                    ? 'rgba(255,255,255,.01)'
-                    : (open ? 'rgba(34,227,173,.1)' : 'transparent'),
-                  cursor: blocked ? 'not-allowed' : 'pointer',
-                  opacity: blocked ? 0.45 : 1,
-                  textAlign: 'left',
-                  transition: 'background .12s ease, border-color .12s ease',
-                }}
-              >
-                {/* Logo only — centered. Wide marks (Card's four networks, the
-                    Venmo/PayPal glyphs) are capped so they don't overflow. */}
-                <span
-                  style={{
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    height: 28, flexShrink: 0, overflow: 'hidden',
-                    filter: blocked ? 'grayscale(1)' : undefined,
-                  }}
-                >
-                  {TILE_MARK[k]?.({ size: k === 'card' ? 10 : Math.min(TILE_MARK_SIZE[k] ?? DEFAULT_MARK_SIZE, 26) })}
-                </span>
-                {/* Method name beside its logo — hidden in compact (logos-only)
-                    mode used by the booking dashboard modal. */}
-                {!compactRail && (
-                  <span
-                    style={{
-                      flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                      fontSize: '.82rem', fontWeight: 600,
-                      color: open ? 'var(--white,#fff)' : 'var(--muted,#c2c2d4)',
-                    }}
-                  >
-                    {TILE_LABEL[k]}
-                  </span>
-                )}
-                {/* Small green check when the rail is live (active). Hidden on a
-                    currency-blocked rail. Inline beside the label; a corner badge
-                    in compact (logos-only) mode where there's no label row. */}
-                {live && !blocked && (
-                  <span
-                    aria-label="Active"
-                    style={{
-                      flexShrink: 0,
-                      width: 14, height: 14,
-                      borderRadius: '50%', background: '#22e3ad',
-                      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                      ...(compactRail ? { position: 'absolute', top: 3, right: 3 } : null),
-                    }}
-                  >
-                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#042" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  </span>
-                )}
-              </button>
-            );
-          })}
-          {/* The green check on each live row says this already — kept only for
-              the empty state, where there's nothing green to read yet. */}
-          {liveCount === 0 && (
-            <p style={{ ...label, textTransform: 'none', letterSpacing: 0, fontSize: '.72rem', marginTop: '.4rem' }}>
-              Nothing live yet — tap one to set it up.
-            </p>
-          )}
-          {/* Automatic Payments — its own entry below all the rails. Opens the
-              reminder settings in the right panel instead of a payment rail. */}
-          {showPaymentReminder && (
-            <>
-              <div style={{ height: 1, background: 'rgba(255,255,255,.08)', margin: '.5rem 0 .35rem' }} />
-              <button
-                type="button"
-                onClick={() => { setOpenTile(null); setShowReminders(true); }}
-                title="Payment Reminders"
-                style={{
-                  display: 'flex', alignItems: 'center',
-                  justifyContent: compactRail ? 'center' : 'flex-start',
-                  gap: compactRail ? 0 : '.6rem', width: '100%',
-                  padding: compactRail ? '.5rem' : '.5rem .65rem', borderRadius: 8, cursor: 'pointer', textAlign: 'left',
-                  border: showReminders ? '1px solid rgba(34,227,173,.4)' : '1px solid rgba(255,255,255,.08)',
-                  background: showReminders ? 'rgba(34,227,173,.1)' : 'transparent',
-                  transition: 'background .12s ease, border-color .12s ease',
-                }}
-              >
-                <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 28, flexShrink: 0, color: '#eaa94a' }}>
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="9" /><polyline points="12 7 12 12 15 14" />
-                  </svg>
-                </span>
-                {!compactRail && (
-                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '.82rem', fontWeight: 600, color: showReminders ? 'var(--white,#fff)' : 'var(--muted,#c2c2d4)' }}>
-                    Payment Reminders
-                  </span>
-                )}
-              </button>
-            </>
-          )}
-          </div>
-
-          {/* RIGHT — the open rail's setup panel. Same expanded-panel content
-              that used to render inline under the grid; only its location moved. */}
-          <div style={{ minWidth: 0 }}>
-        {/* ── Automatic Payments panel (its own left-list entry) ───── */}
-        {showReminders && <PaymentReminderBox />}
-        {/* ── The expanded rail ────────────────────────────────────── */}
-        {!showReminders && openTile === 'card' && (
-          <div
-            style={
-              card?.ready
-                ? {
-                    // Same electric "it's live" treatment as PayPal: neon border,
-                    // teal-tinted gradient fill and an outer glow.
-                    padding: '.9rem',
-                    border: '1px solid rgba(0,245,196,.55)',
-                    borderRadius: 8,
-                    background: 'linear-gradient(135deg, rgba(0,245,196,.10), rgba(0,245,196,.02))',
-                    boxShadow: '0 0 0 1px rgba(0,245,196,.15), 0 0 22px rgba(0,245,196,.22)',
-                  }
-                : { padding: '.9rem', border: '1px solid var(--border)', borderRadius: 8, background: 'rgba(255,255,255,.02)' }
-            }
-          >
-            {/* Blinking "live" dot — matches the PayPal connected pill. */}
-            <style>{`
-              @keyframes gdcStripeBlink { 0%,100% { opacity: 1; transform: scale(1); box-shadow: 0 0 0 0 rgba(0,245,196,.8); } 50% { opacity: .25; transform: scale(.8); box-shadow: 0 0 10px 4px rgba(0,245,196,.55); } }
-            `}</style>
-            {/* Hero header — same big display-font banner the other rails use, so
-                this panel reads as "Credit Cards" at a glance. Small "via stripe"
-                in Stripe's purple wordmark says who processes it. */}
-            <div style={{ display: 'flex', alignItems: 'flex-end', gap: '.55rem', marginBottom: '.7rem', paddingBottom: '.55rem', borderBottom: '1px solid rgba(255,255,255,.5)' }}>
-              <span style={{ fontFamily: "'Bebas Neue', Impact, sans-serif", fontWeight: 400, color: 'var(--white)', fontSize: '2.4rem', letterSpacing: '.03em', lineHeight: 1 }}>Credit Cards</span>
-              <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 4, paddingBottom: 3 }}>
-                <span style={{ fontSize: '.6rem', color: 'var(--muted,#8a8aa0)' }}>via</span>
-                <span style={{ fontFamily: "'Space Mono', monospace", fontWeight: 800, fontSize: '1rem', color: '#635BFF', letterSpacing: '-.02em' }}>stripe</span>
-              </span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap', marginBottom: '.5rem' }}>
-              {card?.ready ? (
-                <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '.8rem', fontWeight: 800, letterSpacing: '.06em', color: '#00f5c4', background: '#04121a', padding: '5px 13px', borderRadius: 999, border: '1px solid rgba(0,245,196,.6)', boxShadow: '0 0 14px rgba(0,245,196,.4)', textTransform: 'uppercase', fontFamily: "'Space Mono', monospace" }}>
-                  <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#00f5c4', display: 'inline-block', animation: 'gdcStripeBlink 1.2s ease-in-out infinite' }} />
-                  Connected
-                </span>
-              ) : (() => {
-                const st = card === null
-                  ? { text: 'Checking…', c: 'var(--muted)', bg: 'rgba(255,255,255,.05)', b: 'var(--border)' }
-                  : card.connected
-                    ? (card.actionNeeded
-                        ? { text: 'Setup incomplete', c: '#f5a623', bg: 'rgba(245,166,35,.12)', b: 'rgba(245,166,35,.35)' }
-                        : { text: 'Verifying', c: '#f5a623', bg: 'rgba(245,166,35,.12)', b: 'rgba(245,166,35,.35)' })
-                    : { text: 'Not connected', c: 'var(--muted)', bg: 'rgba(255,255,255,.05)', b: 'var(--border)' };
-                return (
-                  <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6, padding: '.22rem .55rem', borderRadius: 999, fontSize: '.6rem', fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', fontFamily: "'Space Mono', monospace", color: st.c, background: st.bg, border: `1px solid ${st.b}` }}>
-                    <span style={{ width: 6, height: 6, borderRadius: '50%', background: st.c, display: 'inline-block', flexShrink: 0 }} />
-                    {st.text}
-                  </span>
-                );
-              })()}
-            </div>
-
-            <ul className={styles.bodyHint} style={{ margin: '0 0 .6rem', paddingLeft: '1.1rem', lineHeight: 1.6 }}>
-              <li>Clients pay by debit or credit card, straight into your own Stripe account.</li>
-            </ul>
-
-
-            {card !== null && !card.connected && (
-              <>
-                <p className={styles.bodyHint} style={{ margin: '0 0 .5rem' }}>
-                  <strong style={{ color: 'var(--white)', fontWeight: 600 }}>No Stripe account?</strong> You&apos;ll create one during setup.
-                </p>
-                <div style={{ display: 'flex', gap: '.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                  <button type="button" onClick={() => void connectStripe()} disabled={cardBusy} style={btn(true, !cardBusy)}>
-                    {cardBusy ? 'Opening Stripe…' : 'Connect or sign up for Stripe'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowHelp((v) => !v)}
-                    style={{ background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--neon)', fontSize: '.72rem', fontFamily: "'Space Mono', monospace", letterSpacing: '.04em', textDecoration: 'underline' }}
-                  >
-                    {showHelp ? 'Hide the answers' : 'What will Stripe ask me when signing up?'}
-                  </button>
-                </div>
-                {showHelp && (
-                  <div style={{ marginTop: '.7rem', padding: '.9rem', borderRadius: 10, border: '1px solid var(--border)', background: 'rgba(0,0,0,.25)' }}>
-                    <div style={{ ...label, color: 'var(--neon)', marginBottom: '.4rem' }}>Stripe details</div>
-                    <p style={{ margin: '0 0 .55rem', fontSize: '.8rem', color: 'var(--muted)', lineHeight: 1.55 }}>Stripe is the card processor that handles the charge and pays out to your bank.</p>
-                    <ul style={{ margin: '0 0 .9rem', paddingLeft: '1.1rem', fontSize: '.8rem', color: 'var(--muted)', lineHeight: 1.6 }}>
-                      <li>Stripe verifies you — SSN and bank details — during setup (the law requires it for card payments). It goes to Stripe, not us.</li>
-                      <li>Your <strong style={{ color: 'var(--white)', fontWeight: 600 }}>first payout takes 7–14 days</strong> (a one-time hold). After that, each payment reaches your bank in about 2 business days.</li>
-                    </ul>
-
-                    <div style={{ ...label, color: 'var(--neon)', margin: '0 0 .5rem' }}>The questions that trip people up</div>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '.5rem' }}>
-                      <div style={{ background: 'rgba(255,255,255,.03)', border: '1px solid var(--border)', borderRadius: 8, padding: '.6rem .7rem' }}>
-                        <div style={{ ...label, marginBottom: '.35rem' }}>Business website</div>
-                        {slug ? (
-                          <div style={{ display: 'flex', gap: '.4rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                            <code style={{ fontFamily: "'Space Mono', monospace", fontSize: '.8rem', color: 'var(--white)', background: 'var(--deep)', padding: '.3rem .5rem', borderRadius: 4, wordBreak: 'break-all' }}>
-                              {`https://globaldjconnect.com/${slug}`}
-                            </code>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                void navigator.clipboard.writeText(`https://globaldjconnect.com/${slug}`);
-                                setCopied(true);
-                                setTimeout(() => setCopied(false), 1800);
-                              }}
-                              style={{ background: 'transparent', border: '1px solid var(--border)', borderRadius: 4, color: copied ? 'var(--success)' : 'var(--muted)', fontSize: '.65rem', padding: '.3rem .55rem', cursor: 'pointer', fontFamily: "'Space Mono', monospace" }}
-                            >
-                              {copied ? '✓ Copied' : 'Copy'}
-                            </button>
-                          </div>
-                        ) : (
-                          <p style={{ margin: 0, fontSize: '.8rem', color: 'var(--white)' }}>Your Global DJ Connect profile URL.</p>
-                        )}
-                        <p style={{ margin: '.4rem 0 0', fontSize: '.74rem', color: 'var(--muted)', lineHeight: 1.5 }}>
-                          No website? Use this — it&apos;s a real public page showing your services and prices, exactly what Stripe wants to see.
-                        </p>
-                      </div>
-
-                      <div style={{ background: 'rgba(255,255,255,.03)', border: '1px solid var(--border)', borderRadius: 8, padding: '.6rem .7rem' }}>
-                        <div style={{ ...label, marginBottom: '.35rem' }}>Type of business</div>
-                        <p style={{ margin: 0, fontSize: '.8rem', color: 'var(--white)', lineHeight: 1.5 }}>Individual — unless you actually have an LLC, in which case use it and have the EIN handy.</p>
-                      </div>
-
-                      <div style={{ background: 'rgba(255,255,255,.03)', border: '1px solid var(--border)', borderRadius: 8, padding: '.6rem .7rem' }}>
-                        <div style={{ ...label, marginBottom: '.35rem' }}>Industry</div>
-                        <p style={{ margin: 0, fontSize: '.8rem', color: 'var(--white)', lineHeight: 1.5 }}>Search &quot;DJ&quot; or &quot;band&quot; — the entertainment category for musicians and entertainers is the one you want.</p>
-                      </div>
-
-                      <div style={{ background: 'rgba(255,255,255,.03)', border: '1px solid var(--border)', borderRadius: 8, padding: '.6rem .7rem' }}>
-                        <div style={{ ...label, marginBottom: '.35rem' }}>What you sell</div>
-                        <p style={{ margin: 0, fontSize: '.8rem', color: 'var(--white)', lineHeight: 1.5 }}>&quot;DJ services for events, weddings, and parties.&quot;</p>
-                      </div>
-
-                      <div style={{ background: 'rgba(255,255,255,.03)', border: '1px solid var(--border)', borderRadius: 8, padding: '.6rem .7rem' }}>
-                        <div style={{ ...label, marginBottom: '.35rem' }}>Statement descriptor</div>
-                        <p style={{ margin: 0, fontSize: '.8rem', color: 'var(--white)', lineHeight: 1.5 }}>Your Company or DJ name — this is what shows on your client&apos;s card statement. Make it something they&apos;ll recognize, or you&apos;ll get &quot;what&apos;s this charge?&quot; calls and chargebacks.</p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-
-            {card !== null && card.connected && !card.ready && (
-              <div>
-                <p style={{ margin: '0 0 .5rem', fontSize: '.72rem', color: '#f5a623', lineHeight: 1.45 }}>
-                  {card.actionNeeded
-                    ? 'Stripe still needs a few details before cards can be switched on.'
-                    : card.disabledReason && card.disabledReason.startsWith('rejected')
-                      ? 'Stripe has declined this account. Contact Stripe support — nothing on this page can change it.'
-                      : 'Everything’s submitted. Stripe is verifying it now — usually minutes, occasionally a day. Nothing for you to do; cards switch on by themselves.'}
-                </p>
-                {card.actionNeeded && card.currentlyDue.length > 0 && (
-                  <ul style={{ margin: '0 0 .6rem', paddingLeft: '1.1rem', color: 'var(--muted)', fontSize: '.7rem', lineHeight: 1.6 }}>
-                    {card.currentlyDue.slice(0, 6).map((f) => (
-                      <li key={f}>{prettyRequirement(f)}</li>
-                    ))}
-                  </ul>
-                )}
-                <div style={{ display: 'flex', gap: '.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                  {card.actionNeeded ? (
-                    <button type="button" onClick={() => void connectStripe()} disabled={cardBusy} style={btn(true, !cardBusy)}>
-                      {cardBusy ? 'Opening Stripe…' : 'Finish Stripe setup'}
-                    </button>
-                  ) : (
-                    <button type="button" onClick={() => void refreshCard()} disabled={cardBusy} style={btn(true, !cardBusy)}>
-                      {cardBusy ? 'Checking…' : 'Check again'}
-                    </button>
-                  )}
-                  <button type="button" onClick={() => void disconnectStripe()} disabled={cardBusy} style={btn(false, !cardBusy)}>
-                    Disconnect
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {card !== null && card.ready && (
-              <div style={{ display: 'flex', gap: '.8rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '.78rem', color: 'var(--white)' }}>
-                  ✓ Connected — clients see &quot;Pay with Card&quot; on deposits and invoices.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void disconnectStripe()}
-                  disabled={cardBusy}
-                  onMouseEnter={(e) => { if (!cardBusy) { e.currentTarget.style.color = '#ff6b6b'; e.currentTarget.style.borderColor = '#ff6b6b'; } }}
-                  onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--muted,#9a9ab0)'; e.currentTarget.style.borderColor = 'var(--line,#2a2a38)'; }}
-                  style={{ marginLeft: 'auto', flexShrink: 0, padding: '.7rem 1.1rem', borderRadius: 8, border: '1px solid var(--line,#2a2a38)', background: 'transparent', color: 'var(--muted,#9a9ab0)', fontWeight: 700, fontSize: '.82rem', cursor: cardBusy ? 'default' : 'pointer', opacity: cardBusy ? 0.6 : 1, transition: 'color .15s, border-color .15s' }}
-                >
-                  Disconnect
-                </button>
-              </div>
-            )}
-
-            {cardErr && (
-              <p style={{ margin: '.5rem 0 0', fontSize: '.72rem', color: '#ff6b6b', whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.5 }}>
-                {cardErr}
-              </p>
-            )}
-          </div>
-        )}
-
-        {!showReminders && openTile !== null && openTile !== 'card' && (() => {
-          const t = openTile;
-          const cfg = METHOD_TYPES[t];
-          const m = byType[t] || { id: 'draft', type: t, handle: '', note: '', enabled: true };
-          // Shown errors appear once the DJ has typed something — or once they
-          // press Save/Activate on an empty required field (attempted), so the
-          // reason the button "didn't work" is spelled out on the field itself.
-          const err = (m.handle || '').trim() || !cfg.handleLabel || attempted ? cfg.validate(m.handle || '') : null;
-          const contactErr = cfg.validateContact && ((m.contact || '').trim() || attempted)
-            ? cfg.validateContact(m.contact || '')
-            : null;
-          // Whether it COULD go live — evaluated against the real values, not
-          // against whether we're currently showing a complaint. An empty tile
-          // has no visible error and still isn't activatable.
-          const complete = !cfg.validate(m.handle || '')
-            && (!cfg.validateContact || !cfg.validateContact(m.contact || ''));
-          // Already live and unchanged since the last save: there is genuinely
-          // nothing to write. Save goes inert rather than running a no-op that
-          // reports success.
-          const nothingToSave = isLive(t) && !isDirty(t);
-          // Option 1 (Connect PayPal) overrides Option 2 (manual PayPal.me /
-          // email): once connected, the manual rail is greyed and unclickable.
-          const paypalManualDisabled = t === 'paypal' && paypalReady;
-          // The reverse lock: once Option 2 (a manual PayPal.me / email) has a
-          // value, Option 1 (Connect) is blocked — the two rails are mutually
-          // exclusive. Only applies while not already connected.
-          const paypalManualFilled = t === 'paypal' && !paypalReady && !!(m.handle || '').trim();
-          // Venmo rides on a connected PayPal (Commerce Platform). Once PayPal is
-          // connected, Venmo is already active for clients, so the DJ's manual
-          // Venmo handle is unnecessary — grey it and show an "active via PayPal"
-          // banner so there's never a second, confusing Venmo setup.
-          const venmoViaPaypal = t === 'venmo' && paypalReady;
-          const shown = cleanHandle(m) ? displayHandle(m) : '';
-          return (
-            <div ref={panelRef} style={{ scrollMarginTop: 80, padding: '.9rem', border: '1px solid var(--border)', borderRadius: 8, background: 'rgba(255,255,255,.02)' }}>
-              {/* Hero header — the method you're editing reads big, in the
-                  display font, so it's obvious which rail this panel is for. */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '.6rem', marginBottom: '.7rem', paddingBottom: '.55rem', borderBottom: '1px solid rgba(255,255,255,.5)' }}>
-                <span style={{ fontFamily: "'Bebas Neue', Impact, sans-serif", fontWeight: 400, color: 'var(--white)', fontSize: '2.4rem', letterSpacing: '.03em', lineHeight: 1 }}>{cfg.label}</span>
-                <span style={{ display: 'inline-flex', alignItems: 'center' }}>
-                  {t === 'venmo'
-                    ? <img src={VENMO_V_ICON} alt="Venmo" width={34} height={34} style={{ borderRadius: 7, display: 'block' }} />
-                    : (() => { const Mark = TILE_MARK[t as TileKey]; return Mark ? <Mark size={34} /> : null; })()}
-                </span>
-              </div>
-              {/* White, not muted: this is the rail's actual behaviour — what
-                  the client will have to do, what it costs, what it can't do.
-                  Greying it made the one paragraph that answers "should I use
-                  this?" read as fine print. */}
-              {/* PayPal shows its own Option 1/Option 2 copy below, so the
-                  generic one-line hint is suppressed for it. */}
-              {t !== 'paypal' && !venmoViaPaypal && cfg.hint && (
-                <p className={styles.bodyHint} style={{ margin: '0 0 .7rem', color: 'var(--white)' }}>{cfg.hint}</p>
-              )}
-
-              {/* Venmo is live through the DJ's connected PayPal — tell them so,
-                  and the manual handle below is greyed (not needed). */}
-              {venmoViaPaypal && (
-                <div style={{ margin: '0 0 .85rem', padding: '.7rem .85rem', border: '1px solid rgba(0,245,196,.5)', borderRadius: 8, background: 'linear-gradient(135deg, rgba(0,245,196,.10), rgba(0,245,196,.02))' }}>
-                  <div style={{ fontSize: '.82rem', fontWeight: 800, color: '#00f5c4', letterSpacing: '.04em', textTransform: 'uppercase', marginBottom: 3 }}>✓ Active via PayPal</div>
-                  <p style={{ margin: 0, fontSize: '.8rem', color: 'var(--white)', lineHeight: 1.55 }}>
-                    Venmo is owned by PayPal, so when you connected your PayPal account the
-                    &ldquo;Pay with Venmo&rdquo; option became available automatically. When a host/client pays via
-                    Venmo, the money is sent directly to your <strong>PayPal account</strong>. For the
-                    host/client, it&rsquo;s the same experience as paying through Venmo normally. To use a manual Venmo
-                    handle instead, disconnect PayPal on the PayPal tile.
-                  </p>
-                </div>
-              )}
-
-              {/* Check timing sits at the TOP — it changes the whole flow the
-                  host is shown. Compact radios; the weeks dropdown only when
-                  night-of isn't allowed. */}
-              {t === 'check' && (() => {
-                // Tri-state: yes / no / unanswered (undefined). Turns red only
-                // AFTER a save attempt, so the DJ isn't scolded before trying.
-                const unanswered = attempted && m.checkNightOf === undefined;
-                // Section headings sit in a solid "notched accent bar" — a filled
-                // block with a darker offset notch on the left. Balance = neon,
-                // Deposit = deeper green, so the two read as distinct.
-                const headBase: React.CSSProperties = { display: 'inline-block', fontFamily: "'Bebas Neue', Impact, sans-serif", fontSize: '1.15rem', fontWeight: 400, letterSpacing: '.06em', textTransform: 'uppercase', lineHeight: 1, padding: '.28rem .8rem .28rem 1.1rem', borderRadius: 4, marginBottom: '.6rem' };
-                const balHead: React.CSSProperties = { ...headBase, display: 'block', padding: '.35rem .8rem', background: 'linear-gradient(90deg, rgba(0,245,196,.9), rgba(0,245,196,.15))', color: '#04121a', borderRadius: 6 };
-                const depHead: React.CSSProperties = { ...headBase, display: 'block', padding: '.35rem .8rem', background: 'linear-gradient(90deg, rgba(10,155,134,.9), rgba(10,155,134,.12))', color: '#eafff8', borderRadius: 6 };
-                return (
-                <div style={{ margin: '0 0 .85rem', paddingBottom: '.85rem', borderBottom: '1px solid var(--border)' }}>
-                  <div style={{ fontSize: '.68rem', fontWeight: 800, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--neon)', margin: '0 0 1.1rem', textAlign: 'left' }}>Step 1</div>
-                  {/* Deposit STACKED OVER Balance (vertical), split by a divider. */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '.2rem' }}>
-                    {/* Balance column */}
-                    <div style={{ order: 2 }}>
-                      <div style={balHead}>Balance</div>
-                      <label style={{ ...qLabel, fontSize: '.95rem', color: unanswered ? '#ff6b6b' : 'var(--white)' }}>Can the host pay the balance by check the day of the event?</label>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '.4rem', marginTop: '.4rem' }}>
-                        {([['Yes', true], ['No, check must be in hand prior to date of event', false]] as const).map(([lbl, val]) => (
-                          <label key={lbl} style={{ display: 'flex', alignItems: 'center', gap: '.35rem', cursor: 'pointer', fontSize: '.82rem', color: unanswered ? '#ff6b6b' : '#6b727b' }}>
-                            <input
-                              type="radio"
-                              name={`checkNightOf-${m.id}`}
-                              checked={m.checkNightOf === val}
-                              onChange={() => patchType(t, { checkNightOf: val })}
-                              style={{ accentColor: unanswered ? '#ff6b6b' : 'var(--neon)' }}
-                            />
-                            {lbl}
-                          </label>
-                        ))}
-                      </div>
-                      {/* When it's "No", the deadline question appears below. */}
-                      {m.checkNightOf === false && (
-                        <div style={{ marginTop: '.6rem' }}>
-                          <label style={{ ...qLabel, display: 'block', marginBottom: '.3rem', color: (attempted && m.checkLeadWeeks == null) ? '#ff6b6b' : 'var(--white)' }}>How far in advance must the check be received?</label>
-                          <select
-                            value={m.checkLeadWeeks != null ? String(m.checkLeadWeeks) : ''}
-                            onChange={(e) => { const v = e.target.value; if (v) patchType(t, { checkLeadWeeks: Number(v) }); }}
-                            style={{ ...field, marginTop: 0, width: 'auto', minWidth: 110, borderColor: (attempted && m.checkLeadWeeks == null) ? '#ff6b6b' : 'var(--border)' }}
-                          >
-                            <option value="" disabled>Select…</option>
-                            {Array.from({ length: 10 }, (_, i) => i + 1).map((w) => (
-                              <option key={w} value={w}>{w} week{w === 1 ? '' : 's'}</option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
-                      {unanswered && (
-                        <p style={{ margin: '.45rem 0 0', color: '#ff6b6b', fontSize: '.72rem' }}>Please choose Yes or No before saving.</p>
-                      )}
-                    </div>
-                    {/* Divider between the stacked Deposit (top) and Balance. */}
-                    <span aria-hidden="true" style={{ order: 1, height: 1, width: '100%', background: 'rgba(255,255,255,.18)', margin: '.9rem 0', borderRadius: 2 }} />
-                    {/* Deposit column — deposits are always paid ahead, so
-                        there's no night-of choice: mail or drop off, full stop. */}
-                    <div style={{ order: 0 }}>
-                      <div style={{ ...depHead, display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-                        <span>Deposit</span>
-                        {!depositRequired && (
-                          <span style={{ marginLeft: 'auto', fontFamily: "var(--font-inter), 'Inter', system-ui, sans-serif", fontSize: '.68rem', fontWeight: 700, letterSpacing: '.02em', textTransform: 'none', color: '#ffffff', whiteSpace: 'nowrap' }}>Requiring a deposit is off in <button type="button" onClick={() => router.push('?section=settings')} style={{ background: 'none', border: 'none', padding: 0, font: 'inherit', color: '#ffffff', textDecoration: 'underline', textUnderlineOffset: 2, cursor: 'pointer' }}>Booking Settings</button>.</span>
-                        )}
-                      </div>
-                      <div style={{ marginTop: '.6rem' }}>
-                        <label style={{ ...qLabel, display: 'block', fontSize: '.95rem', marginBottom: '.3rem', color: (depositRequired && attempted && !(m.depositLeadLabel || '').trim()) ? '#ff6b6b' : 'var(--white)' }}>How long does the host have to get you the deposit?</label>
-                        <select
-                          value={m.depositLeadLabel ?? ''}
-                          onChange={(e) => { const v = e.target.value; patchType(t, { depositLeadLabel: v || undefined }); }}
-                          style={{ ...field, marginTop: 0, width: 'auto', minWidth: 140, borderColor: (depositRequired && attempted && !(m.depositLeadLabel || '').trim()) ? '#ff6b6b' : 'var(--border)' }}
-                        >
-                          <option value="">Select…</option>
-                          {DEPOSIT_LEAD_OPTIONS.map((o) => (
-                            <option key={o} value={o}>{o}</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                );
-              })()}
-
-              {/* Cash mirrors Check's Balance/Deposit split. The difference:
-                  cash can never be MAILED, so a cash deposit — and cash paid
-                  ahead of the event — is always an in-person drop-off. */}
-              {t === 'cash' && (() => {
-                const unanswered = attempted && m.cashNightOf === undefined;
-                const headBase: React.CSSProperties = { display: 'inline-block', fontFamily: "'Bebas Neue', Impact, sans-serif", fontSize: '1.15rem', fontWeight: 400, letterSpacing: '.06em', textTransform: 'uppercase', lineHeight: 1, padding: '.28rem .8rem .28rem 1.1rem', borderRadius: 4, marginBottom: '.6rem' };
-                const balHead: React.CSSProperties = { ...headBase, display: 'block', padding: '.35rem .8rem', background: 'linear-gradient(90deg, rgba(0,245,196,.9), rgba(0,245,196,.15))', color: '#04121a', borderRadius: 6 };
-                const depHead: React.CSSProperties = { ...headBase, display: 'block', padding: '.35rem .8rem', background: 'linear-gradient(90deg, rgba(10,155,134,.9), rgba(10,155,134,.12))', color: '#eafff8', borderRadius: 6 };
-                return (
-                <div style={{ margin: '0 0 .85rem', paddingBottom: '.85rem', borderBottom: '1px solid var(--border)' }}>
-                  <div style={{ fontSize: '.68rem', fontWeight: 800, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--neon)', margin: '0 0 1.1rem', textAlign: 'left' }}>Step 1</div>
-                  {/* Deposit STACKED OVER Balance (vertical), split by a divider. */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '.2rem' }}>
-                    {/* Balance column */}
-                    <div style={{ order: 2 }}>
-                      <div style={balHead}>Balance</div>
-                      <label style={{ ...qLabel, fontSize: '.95rem', color: unanswered ? '#ff6b6b' : 'var(--white)' }}>Can the host pay the balance in cash the day of the event?</label>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '.4rem', marginTop: '.4rem' }}>
-                        {([['Yes', true], ['No, cash must be exchanged prior to date of event', false]] as const).map(([lbl, val]) => (
-                          <label key={lbl} style={{ display: 'flex', alignItems: 'center', gap: '.35rem', cursor: 'pointer', fontSize: '.82rem', color: unanswered ? '#ff6b6b' : '#6b727b' }}>
-                            <input
-                              type="radio"
-                              name={`cashNightOf-${m.id}`}
-                              checked={m.cashNightOf === val}
-                              onChange={() => patchType(t, { cashNightOf: val })}
-                              style={{ accentColor: unanswered ? '#ff6b6b' : 'var(--neon)' }}
-                            />
-                            {lbl}
-                          </label>
-                        ))}
-                      </div>
-                      {m.cashNightOf === false && (
-                        <div style={{ marginTop: '.6rem' }}>
-                          <label style={{ ...qLabel, display: 'block', marginBottom: '.3rem', color: (attempted && m.cashLeadWeeks == null) ? '#ff6b6b' : 'var(--white)' }}>How far in advance must the cash be dropped off?</label>
-                          <select
-                            value={m.cashLeadWeeks != null ? String(m.cashLeadWeeks) : ''}
-                            onChange={(e) => { const v = e.target.value; if (v) patchType(t, { cashLeadWeeks: Number(v) }); }}
-                            style={{ ...field, marginTop: 0, width: 'auto', minWidth: 110, borderColor: (attempted && m.cashLeadWeeks == null) ? '#ff6b6b' : 'var(--border)' }}
-                          >
-                            <option value="" disabled>Select…</option>
-                            {Array.from({ length: 10 }, (_, i) => i + 1).map((w) => (
-                              <option key={w} value={w}>{w} week{w === 1 ? '' : 's'}</option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
-                      {unanswered && (
-                        <p style={{ margin: '.45rem 0 0', color: '#ff6b6b', fontSize: '.72rem' }}>Please choose Yes or No before saving.</p>
-                      )}
-                    </div>
-                    {/* Divider between the stacked Deposit (top) and Balance. */}
-                    <span aria-hidden="true" style={{ order: 1, height: 1, width: '100%', background: 'rgba(255,255,255,.18)', margin: '.9rem 0', borderRadius: 2 }} />
-                    {/* Deposit column — a cash deposit is always paid ahead and
-                        cash can't be mailed, so it's an in-person drop-off, full stop. */}
-                    <div style={{ order: 0 }}>
-                      <div style={{ ...depHead, display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-                        <span>Deposit</span>
-                        {!depositRequired && (
-                          <span style={{ marginLeft: 'auto', fontFamily: "var(--font-inter), 'Inter', system-ui, sans-serif", fontSize: '.68rem', fontWeight: 700, letterSpacing: '.02em', textTransform: 'none', color: '#ffffff', whiteSpace: 'nowrap' }}>Requiring a deposit is off in <button type="button" onClick={() => router.push('?section=settings')} style={{ background: 'none', border: 'none', padding: 0, font: 'inherit', color: '#ffffff', textDecoration: 'underline', textUnderlineOffset: 2, cursor: 'pointer' }}>Booking Settings</button>.</span>
-                        )}
-                      </div>
-                      <div style={{ marginTop: '.6rem' }}>
-                        <label style={{ ...qLabel, display: 'block', fontSize: '.95rem', marginBottom: '.3rem', color: (depositRequired && attempted && !(m.depositLeadLabel || '').trim()) ? '#ff6b6b' : 'var(--white)' }}>How long does the host have to get you the deposit?</label>
-                        <select
-                          value={m.depositLeadLabel ?? ''}
-                          onChange={(e) => { const v = e.target.value; patchType(t, { depositLeadLabel: v || undefined }); }}
-                          style={{ ...field, marginTop: 0, width: 'auto', minWidth: 140, borderColor: (depositRequired && attempted && !(m.depositLeadLabel || '').trim()) ? '#ff6b6b' : 'var(--border)' }}
-                        >
-                          <option value="">Select…</option>
-                          {DEPOSIT_LEAD_OPTIONS.map((o) => (
-                            <option key={o} value={o}>{o}</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                );
-              })()}
-
-              {/* Cash accept-method cards — mirrors the Check tile, but cash can't
-                  be mailed, so there's no Mail option: just Exchange In Person and
-                  Drop Off At Office. Same toggle/numbered-card styling. */}
-              {t === 'cash' && (() => {
-                const CLR = '#00f5c4';
-                // No per-card frame: a plain neutral border, and the WHOLE card
-                // dims when it's off so the active ones pop.
-                const cardWrap = (_on: boolean): React.CSSProperties => ({ border: '1px solid var(--border)', borderRadius: 8, marginBottom: '.55rem', overflow: 'hidden' });
-                const cardHead: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '.55rem', cursor: 'pointer', padding: '.65rem .7rem' };
-                const title: React.CSSProperties = { fontFamily: "'Bebas Neue', Impact, sans-serif", fontSize: '1.15rem', fontWeight: 400, letterSpacing: '.03em', color: 'var(--white)' };
-                const bodyPad: React.CSSProperties = { padding: '0 .7rem .75rem 2.7rem' };
-                const applyLink = (val: string, apply: () => void) => (<button type="button" onClick={apply} style={{ marginTop: '.4rem', background: 'transparent', border: 'none', padding: 0, color: 'var(--neon)', fontSize: '.78rem', cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'underline' }}>{`Apply ${val}`}</button>);
-                const toggleSwitch = (on: boolean) => (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '.4rem', flexShrink: 0 }}>
-                    <span aria-hidden="true" style={{ width: 38, height: 22, borderRadius: 999, flexShrink: 0, background: on ? CLR : 'rgba(255,255,255,.18)', transition: 'background .15s', display: 'inline-flex', alignItems: 'center', padding: 2 }}>
-                      <span style={{ width: 18, height: 18, borderRadius: '50%', background: '#fff', transform: on ? 'translateX(16px)' : 'translateX(0)', transition: 'transform .15s', display: 'block' }} />
-                    </span>
-                    <span style={{ fontSize: '.6rem', fontWeight: 800, letterSpacing: '.08em', color: on ? CLR : '#6b727b', width: 24 }}>{on ? 'ON' : 'OFF'}</span>
-                  </span>
-                );
-                // Dims a card's content (label, fields, emoji) when the option is
-                // off — but NOT the toggle, which stays full-strength so the DJ can
-                // see and flip it. Opacity compounds, so the dim lives on the
-                // content wrapper, never the card or the toggle.
-                const dim = (on: boolean): React.CSSProperties => ({ opacity: on ? 1 : 0.45, transition: 'opacity .15s' });
-                const headRest: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '.55rem', width: '100%', minWidth: 0 };
-                // White bar, grey text — thick, bold-sans, so "ways to pay"
-                // reads as its own thing, distinct from the Deposit/Balance heroes.
-                const waysHero: React.CSSProperties = { display: 'block', fontFamily: "var(--font-inter), 'Inter', system-ui, sans-serif", fontWeight: 800, fontSize: '.82rem', letterSpacing: '.04em', textTransform: 'uppercase', lineHeight: 1.2, padding: '.5rem .95rem', borderRadius: 8, background: '#ffffff', color: '#000000', margin: '0 0 .7rem' };
-                const lbl: React.CSSProperties = { ...label, color: '#6b727b' };
-                const meetOn = m.cashMeet !== false;   // default ON
-                const officeOn = m.cashOffice === true; // default OFF
-                return (
-                  <div style={{ marginTop: '.9rem', paddingTop: '.85rem', borderTop: '1px solid var(--border)' }}>
-                    <div style={{ fontSize: '.68rem', fontWeight: 800, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--neon)', margin: '0 0 1.1rem', textAlign: 'left' }}>Step 2</div>
-                    {(() => { const nOn = (meetOn ? 1 : 0) + (officeOn ? 1 : 0); const noWay = attempted && (depositRequired || m.cashNightOf === false) && nOn === 0; return (
-                    <div style={{ ...waysHero, ...(noWay ? { background: '#b42318', color: '#fff' } : {}) }}>
-                      Choose the ways the host can get you the cash
-                    </div>
-                    ); })()}
-
-                    {/* 1 · Exchange In Person */}
-                    <div style={cardWrap(meetOn)}>
-                      <div style={cardHead} onClick={() => patchType(t, { cashMeet: meetOn ? false : undefined })}>
-                        {toggleSwitch(meetOn)}
-                        <span style={{ ...headRest, ...dim(meetOn) }}>
-                          <span style={title}>Exchange In Person</span>
-                          <span aria-hidden="true" style={{ marginLeft: 'auto', fontSize: '1.4rem', lineHeight: 1 }}>🤝</span>
-                        </span>
-                      </div>
-                      <div style={{ ...bodyPad, ...dim(meetOn) }}>
-                        <label style={lbl}>Phone for the host to call or text to arrange the cash drop-off</label>
-                        <input value={m.handle} placeholder="" onChange={(e) => patchType(t, { handle: e.target.value })} style={{ ...field, marginTop: '.35rem', borderColor: err ? '#ff6b6b' : 'var(--border)' }} />
-                        {err && <p style={{ margin: '.3rem 0 0', color: '#ff6b6b', fontSize: '.72rem' }}>{err}</p>}
-                        {accountPhone && cleanHandle(m) !== accountPhone && applyLink(accountPhone, () => patchType(t, { handle: accountPhone }))}
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '.4rem', cursor: 'pointer', fontSize: '.82rem', color: 'var(--white)', marginTop: '.55rem' }}>
-                          <input type="checkbox" checked={m.smsOk !== false} onChange={(e) => patchType(t, { smsOk: e.target.checked })} style={{ accentColor: 'var(--neon)' }} />
-                          Allow host to text this number
-                        </label>
-                      </div>
-                    </div>
-
-                    {/* 2 · Drop Off At Office */}
-                    <div style={cardWrap(officeOn)}>
-                      <div style={cardHead} onClick={() => patchType(t, { cashOffice: officeOn ? undefined : true })}>
-                        {toggleSwitch(officeOn)}
-                        <span style={{ ...headRest, ...dim(officeOn) }}>
-                          <span style={title}>Drop Off At Office</span>
-                          <span aria-hidden="true" style={{ marginLeft: 'auto', fontSize: '1.4rem', lineHeight: 1 }}>🏠</span>
-                        </span>
-                      </div>
-                      <div style={{ ...bodyPad, ...dim(officeOn) }}>
-                        <label style={lbl}>Office address</label>
-                        {addressField({ value: m.dropoffAddress || '', onChange: (v) => patchType(t, { dropoffAddress: v }), placeholder: '' })}
-                        {accountAddress && (m.dropoffAddress || '').trim() !== accountAddress && applyLink(accountAddress, () => patchType(t, { dropoffAddress: accountAddress }))}
-                        <label style={{ ...lbl, marginTop: '.7rem' }}>Open hours</label>
-                        <input value={m.dropoffHours || ''} placeholder="Mon–Fri 10am–6pm" onChange={(e) => patchType(t, { dropoffHours: e.target.value })} style={field} />
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* PayPal offers TWO ways to get paid. Option 1: connect a PayPal
-                  business account for auto-tracked payments (deposits/balances
-                  mark themselves paid). Option 2: the manual PayPal.me/email
-                  rail below, where the client sends by hand. */}
-              {t === 'paypal' && (
-                <>
-                  {/* Option 1 (Connect a PayPal business account) is hidden until
-                      PayPal Commerce Platform partner approval is granted — the
-                      live partner-referral call returns NOT_AUTHORIZED until then.
-                      Flip SHOW_PAYPAL_CONNECT to true to bring it back. */}
-                  {SHOW_PAYPAL_CONNECT && (
-                    <>
-                      <div style={{ display: 'block', fontFamily: "'Bebas Neue', Impact, sans-serif", fontSize: '1.15rem', fontWeight: 400, letterSpacing: '.05em', textTransform: 'uppercase', lineHeight: 1.1, padding: '.35rem .8rem', background: 'linear-gradient(90deg, rgba(0,245,196,.9), rgba(0,245,196,.12))', color: '#04121a', borderRadius: 6, margin: '0 0 .6rem' }}>Option 1 — Connect your PayPal business account</div>
-                      <PaypalConnectSection onStatus={setPaypalReady} initialReady={paypalReady} blockedByManual={paypalManualFilled} />
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '.9rem', margin: '2rem 0 1.6rem' }}>
-                        <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
-                        <span style={{ fontSize: '.85rem', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.12em', fontWeight: 800 }}>Or</span>
-                        <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
-                      </div>
-                    </>
-                  )}
-                  <div style={{ opacity: paypalManualDisabled ? 0.45 : 1 }}>
-                    <div style={{ display: 'block', fontFamily: "'Bebas Neue', Impact, sans-serif", fontSize: '1.15rem', fontWeight: 400, letterSpacing: '.05em', textTransform: 'uppercase', lineHeight: 1.1, padding: '.35rem .8rem', background: 'linear-gradient(90deg, rgba(10,155,134,.9), rgba(10,155,134,.1))', color: '#eafff8', borderRadius: 6, margin: '0 0 .6rem' }}>{SHOW_PAYPAL_CONNECT ? 'Option 2 — ' : ''}Enter your PayPal.me link or PayPal Email Address</div>
-                    {paypalManualDisabled ? (
-                      <p style={{ margin: '0 0 .6rem', fontSize: '.8rem', color: 'var(--neon)', lineHeight: 1.55 }}>
-                        PayPal is connected via Option 1 — the manual option isn&rsquo;t needed. Disconnect above to use it instead.
-                      </p>
-                    ) : (
-                      <>
-                        <p style={{ margin: '0 0 .6rem', fontSize: '.8rem', color: 'var(--muted)', lineHeight: 1.55 }}>
-                          Works on a personal account, but a <strong style={{ color: 'var(--white)' }}>Business account</strong> is recommended for regular income.
-                        </p>
-                        <p style={{ margin: '0 0 .6rem', fontSize: '.78rem', color: 'var(--muted)', lineHeight: 1.55 }}>
-                          <strong style={{ color: 'var(--white)' }}>Finding your PayPal.me link:</strong> Log in to PayPal, click the profile/gear icon (top right) &rarr; <strong style={{ color: 'var(--white)' }}>Account Settings</strong> &rarr; look for the <strong style={{ color: 'var(--white)' }}>PayPal.Me</strong> section. If one exists, the link is shown there; if not, you&rsquo;ll be prompted to claim a username.
-                        </p>
-                      </>
-                    )}
-                  </div>
-                </>
-              )}
-
-              {/* When Venmo is active via a connected PayPal, hide the manual
-                  handle editor entirely — the banner above is the whole story. */}
-              {cfg.handleLabel && !venmoViaPaypal ? (
-                <>
-                  {/* Cash renders its phone inside the accept-method cards above,
-                      so the shared handle field is skipped for it. */}
-                  {t !== 'paypal' && t !== 'cash' && <label style={label}>{cfg.handleLabel}</label>}
-                  {t !== 'cash' && <input
-                    autoFocus={!paypalManualDisabled && !venmoViaPaypal}
-                    value={m.handle}
-                    placeholder={cfg.placeholder}
-                    disabled={paypalManualDisabled || venmoViaPaypal}
-                    onChange={(e) => patchType(t, { handle: e.target.value })}
-                    style={{
-                      ...field,
-                      borderColor: err ? '#ff6b6b' : 'var(--border)',
-                      ...(t === 'check' ? { maxWidth: 340 } : null),
-                      ...((paypalManualDisabled || venmoViaPaypal) ? { opacity: 0.45, cursor: 'not-allowed', pointerEvents: 'none' as const } : null),
-                    }}
-                  />}
-                  {t !== 'cash' && err && <p style={{ margin: '.3rem 0 0', color: '#ff6b6b', fontSize: '.72rem' }}>{err}</p>}
-
-                  {/* PayPal only becomes a one-tap button when it's a PayPal.me
-                      link. A plain email is valid but leaves the client to open
-                      PayPal and send by hand — so say which one they've given. */}
-                  {t === 'paypal' && !err && (m.handle || '').trim() && (
-                    isLinkable(m)
-                      ? <p style={{ margin: '.4rem 0 0', color: 'var(--neon,#00e0a4)', fontSize: '.72rem', lineHeight: 1.5 }}>
-                          ✓ Clients get a one-tap <strong>Pay</strong> button with the amount already filled in.
-                        </p>
-                      : <p style={{ margin: '.4rem 0 0', color: '#f5c451', fontSize: '.72rem', lineHeight: 1.5 }}>
-                          This works, but clients must open PayPal and send it by hand. Use your <strong>paypal.me</strong> link (e.g. paypal.me/yourname) to give them a one-tap Pay button instead.
-                        </p>
-                  )}
-
-                  {/* Offered, not auto-filled. Silently writing their account
-                      number into a field they didn't touch means they can't
-                      tell what's saved from what's suggested — and a DJ may
-                      well want clients calling a different number than the one
-                      we text them on. One tap if it's the same, ignorable if
-                      it isn't. */}
-
-
-                  {/* The readback exists for the IRREVERSIBLE rails: a mistyped
-                      Zelle or Venmo handle sends a stranger real money and no
-                      deploy claws it back, so the DJ sees their own handle
-                      exactly as the client will, before it can be used.
-                      Cash is not that. A phone number costs a wrong call, not
-                      $600, and the client already sees it spelled out in the
-                      "Reach out to…" line. Showing it twice made a safety net
-                      into clutter. */}
-                  {shown && !err && t !== 'cash' && t !== 'check' && (
-                    <div style={{ marginTop: '.6rem', padding: '.5rem .6rem', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--deep)' }}>
-                      <div style={{ ...label, marginBottom: '.2rem' }}>Client sees</div>
-                      <div style={{ fontFamily: "'Space Mono', monospace", fontSize: '.85rem', color: 'var(--neon)', wordBreak: 'break-all' }}>
-                        {cfg.label}: {shown}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Second field, where the rail has one. Cash: who to ask
-                      for. A client holding $600 at a venue they've never been
-                      to needs a name as much as a number — "call this number"
-                      gets them a stranger saying "who?". */}
-                  {t === 'check' && (() => {
-                    // No per-card frame: neutral border, whole card dims when off.
-                    const cardWrap = (_clr: string, _on: boolean): React.CSSProperties => ({ border: '1px solid var(--border)', borderRadius: 8, marginBottom: '.55rem', overflow: 'hidden' });
-                    const cardHead: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '.55rem', cursor: 'pointer', padding: '.65rem .7rem' };
-                    const bodyPad: React.CSSProperties = { padding: '0 .7rem .75rem 2.7rem' };
-                    const applyLink = (val: string, apply: () => void) => (<button type="button" onClick={apply} style={{ marginTop: '.4rem', background: 'transparent', border: 'none', padding: 0, color: 'var(--neon)', fontSize: '.78rem', cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'underline' }}>{`Apply ${val}`}</button>);
-                    const toggleSwitch = (on: boolean, clr: string) => (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '.4rem', flexShrink: 0 }}>
-                        <span aria-hidden="true" style={{ width: 38, height: 22, borderRadius: 999, flexShrink: 0, background: on ? clr : 'rgba(255,255,255,.18)', transition: 'background .15s', display: 'inline-flex', alignItems: 'center', padding: 2 }}>
-                          <span style={{ width: 18, height: 18, borderRadius: '50%', background: '#fff', transform: on ? 'translateX(16px)' : 'translateX(0)', transition: 'transform .15s', display: 'block' }} />
-                        </span>
-                        <span style={{ fontSize: '.6rem', fontWeight: 800, letterSpacing: '.08em', color: on ? clr : '#6b727b', width: 24 }}>{on ? 'ON' : 'OFF'}</span>
-                      </span>
-                    );
-                    // Dim only the content, never the toggle (opacity compounds).
-                    const dim = (on: boolean): React.CSSProperties => ({ opacity: on ? 1 : 0.45, transition: 'opacity .15s' });
-                    const headRest: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '.55rem', width: '100%', minWidth: 0 };
-                    const ckTitle: React.CSSProperties = { fontFamily: "'Bebas Neue', Impact, sans-serif", fontSize: '1.15rem', fontWeight: 400, letterSpacing: '.03em', color: 'var(--white)' };
-                    const waysHero: React.CSSProperties = { display: 'block', fontFamily: "var(--font-inter), 'Inter', system-ui, sans-serif", fontWeight: 800, fontSize: '.82rem', letterSpacing: '.04em', textTransform: 'uppercase', lineHeight: 1.2, padding: '.5rem .95rem', borderRadius: 8, background: '#ffffff', color: '#000000', margin: '0 0 .7rem' };
-                    return (
-                      <div style={{ marginTop: '.9rem', paddingTop: '.85rem', borderTop: '1px solid var(--border)' }}>
-                        <div style={{ fontSize: '.68rem', fontWeight: 800, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--neon)', margin: '0 0 1.1rem', textAlign: 'left' }}>Step 2</div>
-                        {(() => { const usable = (m.checkMail !== false) || (m.checkMeet === true && !!(m.checkPhone || '').trim()) || (m.checkOffice === true && !!(m.dropoffAddress || '').trim()); const noWay = attempted && (depositRequired || m.checkNightOf === false) && !usable; return (
-                        <div style={{ ...waysHero, ...(noWay ? { background: '#b42318', color: '#fff' } : {}) }}>
-                          Choose the ways the host can get you the check
-                        </div>
-                        ); })()}
-
-                        {/* 1 · Mail it to me — ON by default */}
-                        <div style={cardWrap('#00f5c4', m.checkMail !== false)}>
-                          <div style={cardHead} onClick={() => patchType(t, { checkMail: m.checkMail !== false ? false : undefined })}>
-                            {toggleSwitch(m.checkMail !== false, '#00f5c4')}
-                            <span style={{ ...headRest, ...dim(m.checkMail !== false) }}>
-                              <span style={ckTitle}>Mail It</span>
-                              <span aria-hidden="true" style={{ marginLeft: 'auto', fontSize: '1.4rem', lineHeight: 1 }}>📭</span>
-                            </span>
-                          </div>
-                          {(
-                            <div style={{ ...bodyPad, ...dim(m.checkMail !== false) }}>
-                              <label style={{ ...label, color: '#6b727b' }}>Mailing address</label>
-                              {addressField({ value: m.contact || '', onChange: (v) => patchType(t, { contact: v }), placeholder: '', invalid: !!contactErr })}
-                              {contactErr && <p style={{ margin: '.3rem 0 0', color: '#ff6b6b', fontSize: '.72rem' }}>{contactErr}</p>}
-                              {accountAddress && (m.contact || '').trim() !== accountAddress && applyLink(accountAddress, () => patchType(t, { contact: accountAddress }))}
-                            </div>
-                          )}
-                        </div>
-
-                        {/* 2 · Arrange a meet-up — OFF by default */}
-                        <div style={cardWrap('#00f5c4', m.checkMeet === true)}>
-                          <div style={cardHead} onClick={() => patchType(t, { checkMeet: m.checkMeet === true ? undefined : true })}>
-                            {toggleSwitch(m.checkMeet === true, '#00f5c4')}
-                            <span style={{ ...headRest, ...dim(m.checkMeet === true) }}>
-                              <span style={ckTitle}>Exchange In Person</span>
-                              <span aria-hidden="true" style={{ marginLeft: 'auto', fontSize: '1.4rem', lineHeight: 1 }}>🤝</span>
-                            </span>
-                          </div>
-                          {(
-                            <div style={{ ...bodyPad, ...dim(m.checkMeet === true) }}>
-                              <label style={{ ...label, color: '#6b727b' }}>Phone for the host to call or text to arrange drop-off (optional)</label>
-                              <input value={m.checkPhone || ''} placeholder="" onChange={(e) => patchType(t, { checkPhone: e.target.value })} style={{ ...field, marginTop: '.35rem' }} />
-                              {accountPhone && (m.checkPhone || '').trim() !== accountPhone && applyLink(accountPhone, () => patchType(t, { checkPhone: accountPhone }))}
-                              <div style={{ display: 'flex', gap: '1.4rem', marginTop: '.55rem' }}>
-                                {([['Text', 'checkText']] as const).map(([lbl, key]) => (
-                                  <label key={key} style={{ display: 'flex', alignItems: 'center', gap: '.4rem', cursor: 'pointer', fontSize: '.82rem', color: 'var(--white)' }}>
-                                    <input type="checkbox" checked={m[key] !== false} onChange={(e) => patchType(t, { [key]: e.target.checked ? undefined : false })} style={{ accentColor: 'var(--neon)' }} />
-                                    {lbl}
-                                  </label>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* 3 · Drop off at my office — OFF by default */}
-                        <div style={cardWrap('#00f5c4', m.checkOffice === true)}>
-                          <div style={cardHead} onClick={() => patchType(t, { checkOffice: m.checkOffice === true ? undefined : true })}>
-                            {toggleSwitch(m.checkOffice === true, '#00f5c4')}
-                            <span style={{ ...headRest, ...dim(m.checkOffice === true) }}>
-                              <span style={ckTitle}>Drop Off At Office</span>
-                              <span aria-hidden="true" style={{ marginLeft: 'auto', fontSize: '1.4rem', lineHeight: 1 }}>🏠</span>
-                            </span>
-                          </div>
-                          {(
-                            <div style={{ ...bodyPad, ...dim(m.checkOffice === true) }}>
-                              <label style={{ ...label, color: '#6b727b' }}>Office address</label>
-                              {addressField({ value: m.dropoffAddress || '', onChange: (v) => patchType(t, { dropoffAddress: v }), placeholder: '' })}
-                              {accountAddress && (m.dropoffAddress || '').trim() !== accountAddress && applyLink(accountAddress, () => patchType(t, { dropoffAddress: accountAddress }))}
-                              <label style={{ ...label, marginTop: '.7rem' }}>Open hours</label>
-                              <input value={m.dropoffHours || ''} placeholder="Mon–Fri 10am–6pm" onChange={(e) => patchType(t, { dropoffHours: e.target.value })} style={field} />
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })()}
-                  {cfg.contactLabel && t !== 'check' && t !== 'cash' && (
-                    <>
-                      <label style={{ ...label, marginTop: '.7rem' }}>{cfg.contactLabel}</label>
-                      <input
-                        value={m.contact || ''}
-                        placeholder={cfg.contactPlaceholder}
-                        onChange={(e) => patchType(t, { contact: e.target.value })}
-                        style={{ ...field, borderColor: contactErr ? '#ff6b6b' : 'var(--border)' }}
-                      />
-                      {contactErr && <p style={{ margin: '.3rem 0 0', color: '#ff6b6b', fontSize: '.72rem' }}>{contactErr}</p>}
-                    </>
-                  )}
-
-                  {/* Check already tells the client everything: who to make it
-                      out to, where to send it, and what to include. A third
-                      free-text box invites a DJ to repeat one of those in
-                      slightly different words, and then the two can disagree. */}
-                  {t !== 'check' && t !== 'cash' && t !== 'cashapp' && t !== 'paypal' && t !== 'venmo' && t !== 'zelle' && (
-                    <>
-                      <label style={{ ...label, marginTop: '.7rem' }}>Note to client (optional)</label>
-                      <input
-                        value={m.note}
-                        placeholder="e.g. Put the reference code in the memo"
-                        onChange={(e) => patchType(t, { note: e.target.value })}
-                        style={field}
-                      />
-                    </>
-                  )}
-                </>
-              ) : venmoViaPaypal ? null : (
-                <p style={{ margin: 0, color: 'var(--white)', fontSize: '.82rem' }}>
-                  Nothing to fill in — turn it on and clients will see it as an option.
-                </p>
-              )}
-
-              {/* Close left, Activate right. The primary action sits where the
-                  eye lands last after reading the fields, and the way out is
-                  where a way out belongs — not sharing an edge with the button
-                  that commits. */}
-              {cfg.footnote && (<p style={{ margin: '.9rem 0 0', fontSize: '.68rem', color: 'var(--muted)', lineHeight: 1.5 }}>{cfg.footnote}</p>)}
-              {/* Off-app manual rails: we can't see the money land, so the DJ
-                  marks it paid themselves and the receipt fires from there. Sits
-                  at the bottom, just above the Save/Activate button. */}
-              {!venmoViaPaypal && (t === 'venmo' || t === 'cashapp' || t === 'zelle' || t === 'cash' || t === 'check') && (
-                <p style={{ margin: '.9rem 0 0', color: '#f5c451', fontSize: '.82rem', lineHeight: 1.55 }}>
-                  {t === 'check'
-                    ? 'Global DJ Connect can’t track Check payments off-app. When the check is received and has cleared, mark it paid in your booking dashboard and the receipt will auto-send.'
-                    : t === 'cash'
-                    ? 'Global DJ Connect can’t track Cash payments off-app. When cash has been received, mark it paid in your booking dashboard and the receipt will auto-send.'
-                    : `Global DJ Connect can’t track ${cfg.label} payments off-app. When payment is complete, mark it paid in your booking dashboard and the receipt will auto-send.`}
-                </p>
-              )}
-              <div style={{ display: 'flex', gap: '.6rem', marginTop: '.9rem', flexWrap: 'wrap' }}>
-                {isSavedLive(t) && !venmoViaPaypal && (
-                  <button type="button" onClick={() => setConfirmingRemove(t)} style={btn(false)}>
-                    Remove this payment option
-                  </button>
-                )}
-                {/* Confirm pop-up — centered modal over a dark scrim. Portaled to
-                    <body> so no parent overflow/transform can clip it. */}
-                {confirmingRemove === t && typeof document !== 'undefined' && createPortal(
-                  <div
-                    onClick={() => setConfirmingRemove(null)}
-                    style={{ position: 'fixed', inset: 0, zIndex: 2147483000, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}
-                  >
-                    <div
-                      onClick={(e) => e.stopPropagation()}
-                      style={{ width: '100%', maxWidth: 380, background: '#121317', border: '1px solid rgba(255,255,255,.14)', borderRadius: 12, padding: '1.3rem', boxShadow: '0 24px 60px rgba(0,0,0,.5)' }}
-                    >
-                      <div style={{ fontFamily: "'Bebas Neue', Impact, sans-serif", fontSize: '1.4rem', letterSpacing: '.03em', color: '#f4f6f8', marginBottom: '.5rem' }}>Remove this payment option?</div>
-                      <p style={{ margin: '0 0 1.1rem', fontSize: '.85rem', color: '#8d95a0', lineHeight: 1.5 }}>This payment option will be removed and its details cleared. You can add it back any time.</p>
-                      <div style={{ display: 'flex', gap: '.6rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                        <button type="button" onClick={() => setConfirmingRemove(null)} style={btn(false)}>Cancel</button>
-                        <button type="button" onClick={() => removeType(t)} style={{ ...btn(false), borderColor: '#ff6b6b', color: '#ff6b6b' }}>Yes, remove</button>
-                      </div>
-                    </div>
-                  </div>,
-                  document.body
-                )}
-                {/* Disabled until the rail would actually work. Before this,
-                    Activate on an empty tile ran the save, dropped the empty
-                    row on the floor (the save filters them out), and reported
-                    "✓ Saved" — so the DJ walked away believing Zelle was on
-                    when their clients would never see it. A button that lies
-                    about succeeding is worse than one that won't press. */}
-                {(() => {
-                  // The button stays PRESSABLE even when required fields are
-                  // empty — a greyed-out button just leaves the DJ wondering why
-                  // nothing happens. Pressing it runs save(), which flips
-                  // `attempted` and highlights the missing field(s) in red with
-                  // an inline reason. It only goes truly inert when there's
-                  // nothing to do: mid-save, already-saved-and-unchanged, or the
-                  // PayPal manual rail overridden by Connect.
-                  // Venmo via connected PayPal: nothing to save — no button at all.
-                  if (venmoViaPaypal) return null;
-                  const actionable = !saving && !nothingToSave && !paypalManualDisabled;
-                  return (
-                    <button
-                      type="button"
-                      onClick={() => void save()}
-                      disabled={saving || nothingToSave || paypalManualDisabled || venmoViaPaypal}
-                      title={
-                        venmoViaPaypal ? 'Venmo is active through your connected PayPal — no manual setup needed.'
-                          : paypalManualDisabled ? 'PayPal is connected via Option 1 — manual option not needed.'
-                          : nothingToSave ? 'Already saved — nothing to update.'
-                          : complete ? undefined
-                          : 'Fill in the required fields — press to see what’s missing'
-                      }
-                      style={{
-                        marginLeft: 'auto',
-                        background: actionable ? 'var(--neon)' : 'transparent',
-                        color: actionable ? '#04121a' : 'var(--muted)',
-                        border: `1px solid ${actionable ? 'var(--neon)' : 'var(--border)'}`,
-                        borderRadius: 7,
-                        padding: '.55rem 1.2rem',
-                        fontFamily: "'Space Mono', monospace",
-                        fontSize: '.62rem',
-                        fontWeight: 700,
-                        letterSpacing: '.06em',
-                        textTransform: 'uppercase',
-                        cursor: actionable ? 'pointer' : 'not-allowed',
-                      }}
-                    >
-                      {saving ? 'Saving…' : !isSavedLive(t) ? 'Activate' : nothingToSave ? '✓ Saved' : 'Save'}
-                    </button>
-                  );
-                })()}
-              </div>
-            </div>
-          );
-        })()}
-          </div>{/* end RIGHT column */}
-        </div>{/* end two-column layout */}
-
-        {feedback && (
-          <p style={{ margin: '.7rem 0 0', fontSize: '.75rem', color: feedback.ok ? 'var(--success)' : '#ff6b6b', lineHeight: 1.5 }}>
-            {feedback.msg}
-          </p>
-        )}
-      </div>
-    </div>
-  );
+/** Enabled + valid methods, in display order (linkable rails first). */
+export function usableMethods(methods: PaymentMethod[] | null | undefined): PaymentMethod[] {
+  const list = Array.isArray(methods) ? methods : [];
+  return list
+    // 'card' can never be a manual row — if one sneaks into the JSON it must
+    // not render as a handle-less rail. Its availability is decided by
+    // users.stripe_connect_ready, upstream of this module.
+    .filter((m) => m && m.type !== 'card' && m.enabled && !METHOD_TYPES[m.type]?.validate(m.handle || ''))
+    .sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type));
 }
