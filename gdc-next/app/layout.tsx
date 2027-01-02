@@ -39,6 +39,7 @@ import type { Metadata } from 'next';
 import { AuthProvider } from '@/components/AuthProvider';
 import Toaster from '@/components/Toaster';
 import CookieBanner from '@/components/CookieBanner';
+import GoogleAnalytics from '@/components/GoogleAnalytics';
 import { createClient } from '@/lib/supabase/server';
 import type { CurrentUser, UserProfile } from '@/types/db';
 // Self-hosted fonts (served from our own origin) instead of a runtime <link> to
@@ -73,19 +74,47 @@ import './styles/index.css';
 // individual routes can still override them.
 export const metadata: Metadata = {
   metadataBase: new URL('https://globaldjconnect.com'),
-  title: 'Global DJ Connect',
-  description: 'Find and book DJs worldwide.',
+  // title.template gives every sub-page a consistent "<Page> | Global DJ Connect"
+  // browser-tab + search-result title without each page having to repeat the
+  // brand. `default` is used for pages that set no title of their own.
+  title: {
+    default: 'Global DJ Connect — Find & Book DJs Worldwide',
+    template: '%s | Global DJ Connect',
+  },
+  description:
+    'Global DJ Connect is the marketplace to find, book, and pay DJs worldwide. Browse DJ profiles, request quotes, sign contracts, and handle payments — all in one place.',
+  keywords: ['book a DJ', 'hire a DJ', 'DJ booking', 'wedding DJ', 'club DJ', 'event DJ', 'DJ marketplace', 'find a DJ near me'],
+  applicationName: 'Global DJ Connect',
+  alternates: { canonical: '/' },
+  // Let search engines index and follow, with sensible large-preview defaults.
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+      'max-video-preview': -1,
+    },
+  },
+  // Google Search Console domain verification. Paste the token into the
+  // NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION env var once you claim the site;
+  // until then this is simply omitted.
+  verification: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+    ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION }
+    : undefined,
   openGraph: {
-    title: 'Global DJ Connect',
-    description: 'Get booked. Get paid. Keep playing.',
+    title: 'Global DJ Connect — Find & Book DJs Worldwide',
+    description: 'Get booked. Get paid. Keep playing. The marketplace to find, book, and pay DJs.',
     url: 'https://globaldjconnect.com',
     siteName: 'Global DJ Connect',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Global DJ Connect',
-    description: 'Get booked. Get paid. Keep playing.',
+    title: 'Global DJ Connect — Find & Book DJs Worldwide',
+    description: 'Get booked. Get paid. Keep playing. The marketplace to find, book, and pay DJs.',
   },
 };
 
@@ -161,6 +190,7 @@ export default async function RootLayout({
         <AuthProvider initialUser={initialUser}>{children}</AuthProvider>
         <Toaster />
         <CookieBanner />
+        <GoogleAnalytics />
       </body>
     </html>
   );
