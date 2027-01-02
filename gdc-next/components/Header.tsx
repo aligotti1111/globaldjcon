@@ -190,7 +190,7 @@ export default function Header() {
                   {/* Shared by all logged-in non-admin users: Bookings + Inbox icons */}
                   {/* Payment-code search — find a booking by the reference
                       code on its payment link. DJ-side only. */}
-                  {(isDj || isTeammate) && (
+                  {(isDj || isTeammate) && !onAdmin && (
                     <span data-tour="code-search" style={{ display: 'inline-flex' }}>
                       <PaymentCodeSearch />
                     </span>
@@ -199,7 +199,7 @@ export default function Header() {
                   {/* Booking-requests dropdown: DJ-side accounts AND hosts.
                       Hosts see their own outgoing requests — mostly the
                       Awaiting tab (waiting on a DJ to respond). */}
-                  {(canBookings || isHost) && (
+                  {(canBookings || isHost) && !onAdmin && (
                     <span data-tour="booking-requests" style={{ display: 'inline-flex' }}>
                       <BookingRequestsMenu count={bookingCount} />
                     </span>
@@ -209,7 +209,7 @@ export default function Header() {
                       Booking Requests and Inbox icons. Shown for DJ-side
                       accounts, since it's about the host actions on their
                       own bookings. */}
-                  {(isDj || isTeammate) && (
+                  {(isDj || isTeammate) && !onAdmin && (
                     <span data-tour="bell" style={{ display: 'inline-flex' }}>
                       <NotificationBell />
                     </span>
@@ -218,7 +218,7 @@ export default function Header() {
                       the DJ's actions on their bookings (accepted/counter/denied,
                       contract to sign, deposit & balance requests, planner/rider/
                       guest-list sent, reminders, cancellations). */}
-                  {isHost && (
+                  {isHost && !onAdmin && (
                     <span data-tour="bell" style={{ display: 'inline-flex' }}>
                       <NotificationBell
                         endpoint="/api/host/new-activity"
@@ -232,7 +232,7 @@ export default function Header() {
                   {/* DJ-side accounts get the bell on the toolbar; their Inbox
                       moves into the burger menu on mobile, so hide this toolbar
                       Inbox below the mobile breakpoint for them (hosts keep it). */}
-                  {showInbox && (
+                  {showInbox && !onAdmin && (
                   <Link href="/inbox" data-tour="inbox" className={`inbox-nav-btn${(isDj || isTeammate) ? ' inbox-hide-mobile' : ''}`} title="Inbox" style={{ textDecoration: 'none' }}>
                     <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
