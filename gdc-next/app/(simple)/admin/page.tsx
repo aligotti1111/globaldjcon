@@ -19,7 +19,7 @@
 //   5. Manage Venues
 
 import { redirect } from 'next/navigation';
-import { adminMfaState } from '@/lib/supabase/admin-auth';
+import { adminMfaState, ADMIN_EMAIL } from '@/lib/supabase/admin-auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 import AdminClient from './AdminClient';
 
@@ -102,9 +102,9 @@ export default async function AdminPage() {
     admin.from('profile_claims').select('*').eq('status', 'pending').order('created_at', { ascending: false }),
   ]);
 
-  const djs = (djRes.data as AdminUserRow[]) || [];
-  const hosts = (hostRes.data as AdminUserRow[]) || [];
-  const venues = (venueRes.data as AdminUserRow[]) || [];
+  const djsRaw = (djRes.data as AdminUserRow[]) || [];
+  const hostsRaw = (hostRes.data as AdminUserRow[]) || [];
+  const venuesRaw = (venueRes.data as AdminUserRow[]) || [];
   const claims = (claimsRes.data as AdminClaimRow[]) || [];
 
   // Build the email + last-login maps. listUsers paginates; we pull up to 5
@@ -133,6 +133,16 @@ export default async function AdminPage() {
   } catch (e) {
     console.error('Admin: email map fetch error', e);
   }
+
+  // Hide the admin's own account from the user tables. It's identified by email
+  // (its role column is just whatever it was created as, e.g. host), so it would
+  // otherwise show up in that role's list with an Edit/Disable action on it.
+  // Filtering it out here also removes any action against it.
+  const adminEmail = ADMIN_EMAIL.toLowerCase();
+  const notAdmin = (u: AdminUserRow) => (emailMap[u.id] || '').toLowerCase() !== adminEmail;
+  const djs = djsRaw.filter(notAdmin);
+  const hosts = hostsRaw.filter(notAdmin);
+  const venues = venuesRaw.filter(notAdmin);
 
   // Comp codes (Promotions tab). Wrapped so a pre-migration missing table just
   // yields an empty list instead of crashing the whole admin page.
