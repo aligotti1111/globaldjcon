@@ -31,6 +31,8 @@ import type { Metadata } from 'next';
 import { canBook, canUsePro, effectiveTier, type AccessFields } from '@/lib/access';
 import { BOT_MIN_TIER } from '@/lib/bookingBot';
 import { getActingContext, canEditProfile as roleCanEditProfile } from '@/lib/acting';
+import JsonLd from '@/components/JsonLd';
+import { SITE_URL, locationLabel, djKindLabel } from '@/lib/seo';
 
 // Render fresh on every request. The DJ's booking_settings (deposit %,
 // per-day limits, calendar, packages) can change at any time, and a
@@ -92,15 +94,28 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   // No profile, not a DJ, or private → generic metadata, no image leak.
   if (!data || data.role !== 'dj' || data.profile_private) {
     return {
-      title: 'Global DJ Connect',
+      title: { absolute: 'Global DJ Connect' },
       description: 'Connecting party hosts and venues to premium DJs.',
     };
   }
 
   const djName = data.name || 'DJ';
-  const kind = data.dj_type === 'club' ? 'Club/Bar DJ' : 'Mobile/Event DJ';
-  const title = `${djName} — Global DJ Connect`;
-  const description = stripHtml(data.bio).slice(0, 200) || `Book ${djName}, a ${kind}, on Global DJ Connect.`;
+  const kind = djKindLabel(data.dj_type);
+  const loc = locationLabel(
+    (data as { city?: string | null }).city,
+    (data as { state?: string | null }).state,
+    (data as { country?: string | null }).country,
+  );
+  // Location in the title is the single biggest lever for ranking a DJ on
+  // "<service> in <city>" searches. The brand is appended by the root
+  // title.template, so we don't repeat it here.
+  const title = loc
+    ? `${djName} — ${kind} in ${loc}`
+    : `${djName} — ${kind}`;
+  const bioText = stripHtml(data.bio).slice(0, 180);
+  const description =
+    (bioText ? `${bioText} ` : '') +
+    `Book ${djName}, a ${kind}${loc ? ` based in ${loc}` : ''}, on Global DJ Connect.`;
 
   // NOTE: the preview image itself is produced by opengraph-image.tsx in this
   // same folder (banner if set, otherwise the avatar centered on black).
@@ -304,16 +319,76 @@ export default async function DjProfilePage({ params }: PageProps) {
     preload(optimizedImageUrl(profile.banner_url), { as: 'image', fetchPriority: 'high' });
   }
 
+  // Structured data (schema.org) describing this DJ as a local service
+  // provider. Only emitted for a public DJ profile — never for a private one or
+  // a non-DJ. This is what lets Google/LLMs associate the DJ with their city and
+  // surface them for "<service> in <city>" queries and rich results.
+  const djLd = profile.role === 'dj' && !profile.profile_private
+    ? buildDjJsonLd(profile, effectiveSlug)
+    : null;
+
   return (
-    <ProfileView
-      data={profile}
-      effectiveSlug={effectiveSlug}
-      isLoggedIn={isLoggedIn}
-      isOwnProfile={isOwnProfile}
-      canEditProfile={canEditProfile}
-      hasBookingAccess={hasBookingAccess}
-      ownerIsPro={ownerIsPro}
-      botEnabled={botEnabled}
-    />
+    <>
+      {djLd && <JsonLd data={djLd} />}
+      <ProfileView
+        data={profile}
+        effectiveSlug={effectiveSlug}
+        isLoggedIn={isLoggedIn}
+        isOwnProfile={isOwnProfile}
+        canEditProfile={canEditProfile}
+        hasBookingAccess={hasBookingAccess}
+        ownerIsPro={ownerIsPro}
+        botEnabled={botEnabled}
+      />
+    </>
   );
+}
+
+// Build the JSON-LD object for a public DJ profile. Uses schema.org types that
+// Google treats as a bookable local service: "MusicGroup" for the act + an
+// areaServed/address so it's tied to the DJ's city and travel radius.
+function buildDjJsonLd(p: DjProfileData, slug: string): Record<string, unknown> {
+  const city = (p as { city?: string | null }).city?.trim() || undefined;
+  const state = (p as { state?: string | null }).state?.trim() || undefined;
+  const country = (p as { country?: string | null }).country?.trim() || undefined;
+  const rate = (p as { rate?: number | null }).rate;
+  const url = `${SITE_URL}/${slug}`;
+  const img = p.avatar_url || p.banner_url || undefined;
+
+  const ld: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': ['MusicGroup', 'LocalBusiness'],
+    name: p.name || 'DJ',
+    url,
+    '@id': url,
+    description: stripHtml(p.bio).slice(0, 300) || `${djKindLabel(p.dj_type)} on Global DJ Connect.`,
+    genre: 'DJ',
+    knowsAbout: ['DJ services', 'event DJ', 'wedding DJ', 'party DJ', 'club DJ'],
+  };
+  if (img) ld.image = img;
+  if (city || state || country) {
+    ld.address = {
+      '@type': 'PostalAddress',
+      ...(city ? { addressLocality: city } : {}),
+      ...(state ? { addressRegion: state } : {}),
+      ...(country ? { addressCountry: country } : {}),
+    };
+    const area = locationLabel(city, state, country);
+    if (area) ld.areaServed = area;
+  }
+  const lat = (p as { home_lat?: number | null }).home_lat;
+  const lon = (p as { home_lon?: number | null }).home_lon;
+  if (typeof lat === 'number' && typeof lon === 'number') {
+    ld.geo = { '@type': 'GeoCoordinates', latitude: lat, longitude: lon };
+  }
+  if (typeof rate === 'number' && rate > 0) {
+    ld.priceRange = `From $${rate}`;
+    ld.makesOffer = {
+      '@type': 'Offer',
+      priceCurrency: 'USD',
+      price: rate,
+      itemOffered: { '@type': 'Service', name: 'DJ services' },
+    };
+  }
+  return ld;
 }
