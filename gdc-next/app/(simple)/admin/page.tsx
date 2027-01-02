@@ -96,9 +96,9 @@ export default async function AdminPage() {
 
   // Fetch all three role lists in parallel + claims + email list
   const [djRes, hostRes, venueRes, claimsRes] = await Promise.all([
-    admin.from('users').select('*').eq('role', 'dj').order('name'),
-    admin.from('users').select('*').eq('role', 'host').order('name'),
-    admin.from('users').select('*').eq('role', 'venue').order('name'),
+    admin.from('users').select('*').eq('role', 'dj').order('created_at', { ascending: false }),
+    admin.from('users').select('*').eq('role', 'host').order('created_at', { ascending: false }),
+    admin.from('users').select('*').eq('role', 'venue').order('created_at', { ascending: false }),
     admin.from('profile_claims').select('*').eq('status', 'pending').order('created_at', { ascending: false }),
   ]);
 
