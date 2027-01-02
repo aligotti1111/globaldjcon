@@ -36,6 +36,10 @@ export default function UsersTab({ role, users, emailMap, lastLoginMap, disabled
   const [expandedId, setExpandedId] = useState<string | null>(null);
   // "Deleted only" filter — show just accounts the user self-deleted.
   const [deletedOnly, setDeletedOnly] = useState(false);
+  // Pagination: show 50 accounts per page. Searching or toggling a filter
+  // jumps back to the first page (handled in those change handlers).
+  const PAGE_SIZE = 50;
+  const [page, setPage] = useState(0);
 
   const deletedCount = useMemo(
     () => users.filter((u) => !!u.deletion_requested_at).length,
@@ -65,7 +69,15 @@ export default function UsersTab({ role, users, emailMap, lastLoginMap, disabled
         || id.includes(q)
         || (qDigits.length >= 3 && phone.replace(/\D/g, '').includes(qDigits));
     });
-  }, [users, search, emailMap, role]);
+  }, [users, search, emailMap, role, deletedOnly]);
+
+  // Slice the filtered list into the current page of 50. Clamp the page so a
+  // shrinking list (after a search) never lands past the last page.
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const paged = filtered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  const rangeStart = filtered.length === 0 ? 0 : safePage * PAGE_SIZE + 1;
+  const rangeEnd = Math.min(filtered.length, safePage * PAGE_SIZE + PAGE_SIZE);
 
   async function quickVerify(u: AdminUserRow) {
     const displayName = u.name || 'this user';
@@ -140,7 +152,7 @@ export default function UsersTab({ role, users, emailMap, lastLoginMap, disabled
           {deletedCount > 0 && (
             <button
               type="button"
-              onClick={() => setDeletedOnly((v) => !v)}
+              onClick={() => { setDeletedOnly((v) => !v); setPage(0); }}
               className={`${styles.btn} ${styles.btnOutline} ${styles.btnSmall}`}
               style={deletedOnly
                 ? { borderColor: '#ff5a5a', color: '#fff', background: '#ff5a5a' }
@@ -158,7 +170,7 @@ export default function UsersTab({ role, users, emailMap, lastLoginMap, disabled
         className={`${styles.formInput} ${styles.adminSearch}`}
         placeholder="Search by email, name, phone, or slug..."
         value={search}
-        onChange={(e) => setSearch(e.target.value)}
+        onChange={(e) => { setSearch(e.target.value); setPage(0); }}
       />
 
       {filtered.length === 0 ? (
@@ -197,7 +209,7 @@ export default function UsersTab({ role, users, emailMap, lastLoginMap, disabled
               );
             })()}
           </div>
-          {filtered.map((u) => {
+          {paged.map((u) => {
             const name = role === 'venue' ? (u.venue_name || u.name) : u.name;
             const email = emailMap[u.id] || '';
             const isUnclaimed = !u.claimed;
@@ -335,6 +347,38 @@ export default function UsersTab({ role, users, emailMap, lastLoginMap, disabled
               </div>
             );
           })}
+
+          {/* Pager — only when the filtered list spans more than one page. */}
+          {pageCount > 1 && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '.75rem', padding: '.8rem 1rem .2rem', flexWrap: 'wrap' }}>
+              <span style={{ fontFamily: "'Space Mono', monospace", fontSize: '.6rem', letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--muted)' }}>
+                {rangeStart}–{rangeEnd} of {filtered.length}
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '.4rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => Math.max(0, p - 1))}
+                  disabled={safePage === 0}
+                  className={`${styles.btn} ${styles.btnOutline} ${styles.btnSmall}`}
+                  style={{ opacity: safePage === 0 ? 0.4 : 1, cursor: safePage === 0 ? 'default' : 'pointer' }}
+                >
+                  ‹ Prev
+                </button>
+                <span style={{ fontSize: '.72rem', color: 'var(--white)', minWidth: 72, textAlign: 'center' }}>
+                  Page {safePage + 1} / {pageCount}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
+                  disabled={safePage >= pageCount - 1}
+                  className={`${styles.btn} ${styles.btnOutline} ${styles.btnSmall}`}
+                  style={{ opacity: safePage >= pageCount - 1 ? 0.4 : 1, cursor: safePage >= pageCount - 1 ? 'default' : 'pointer' }}
+                >
+                  Next ›
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
