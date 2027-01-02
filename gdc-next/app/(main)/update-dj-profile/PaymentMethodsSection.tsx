@@ -93,6 +93,13 @@ import { searchAddresses } from '../[slug]/mobileBookingForm';
 import { COUNTRIES, COUNTRY_CODES_ADDR } from '../account-settings/helpers';
 import { COUNTRY_FLAGS } from '../upcoming-bookings/shared';
 
+// PayPal "Connect your business account" (Option 1, the Commerce Platform /
+// multiparty rail) is hidden until PayPal grants partner approval — without it
+// the live partner-referral call returns NOT_AUTHORIZED. The manual
+// PayPal.me/email rail (Option 2) works on any account and stays visible. Flip
+// this to true to bring the Connect flow back once approval lands.
+const SHOW_PAYPAL_CONNECT = false;
+
 export default function PaymentMethodsSection({ userId, currency, onDirtyChange, ownerHint, showPaymentReminder, depositRequired = false, compactRail = false }: { userId: string; currency?: string; onDirtyChange?: (dirty: boolean) => void; ownerHint?: boolean; showPaymentReminder?: boolean; depositRequired?: boolean; compactRail?: boolean }) {
   const router = useRouter();
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
@@ -1798,15 +1805,23 @@ export default function PaymentMethodsSection({ userId, currency, onDirtyChange,
                   rail below, where the client sends by hand. */}
               {t === 'paypal' && (
                 <>
-                  <div style={{ display: 'block', fontFamily: "'Bebas Neue', Impact, sans-serif", fontSize: '1.15rem', fontWeight: 400, letterSpacing: '.05em', textTransform: 'uppercase', lineHeight: 1.1, padding: '.35rem .8rem', background: 'linear-gradient(90deg, rgba(0,245,196,.9), rgba(0,245,196,.12))', color: '#04121a', borderRadius: 6, margin: '0 0 .6rem' }}>Option 1 — Connect your PayPal business account</div>
-                  <PaypalConnectSection onStatus={setPaypalReady} initialReady={paypalReady} blockedByManual={paypalManualFilled} />
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '.9rem', margin: '2rem 0 1.6rem' }}>
-                    <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
-                    <span style={{ fontSize: '.85rem', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.12em', fontWeight: 800 }}>Or</span>
-                    <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
-                  </div>
+                  {/* Option 1 (Connect a PayPal business account) is hidden until
+                      PayPal Commerce Platform partner approval is granted — the
+                      live partner-referral call returns NOT_AUTHORIZED until then.
+                      Flip SHOW_PAYPAL_CONNECT to true to bring it back. */}
+                  {SHOW_PAYPAL_CONNECT && (
+                    <>
+                      <div style={{ display: 'block', fontFamily: "'Bebas Neue', Impact, sans-serif", fontSize: '1.15rem', fontWeight: 400, letterSpacing: '.05em', textTransform: 'uppercase', lineHeight: 1.1, padding: '.35rem .8rem', background: 'linear-gradient(90deg, rgba(0,245,196,.9), rgba(0,245,196,.12))', color: '#04121a', borderRadius: 6, margin: '0 0 .6rem' }}>Option 1 — Connect your PayPal business account</div>
+                      <PaypalConnectSection onStatus={setPaypalReady} initialReady={paypalReady} blockedByManual={paypalManualFilled} />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '.9rem', margin: '2rem 0 1.6rem' }}>
+                        <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+                        <span style={{ fontSize: '.85rem', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.12em', fontWeight: 800 }}>Or</span>
+                        <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+                      </div>
+                    </>
+                  )}
                   <div style={{ opacity: paypalManualDisabled ? 0.45 : 1 }}>
-                    <div style={{ display: 'block', fontFamily: "'Bebas Neue', Impact, sans-serif", fontSize: '1.15rem', fontWeight: 400, letterSpacing: '.05em', textTransform: 'uppercase', lineHeight: 1.1, padding: '.35rem .8rem', background: 'linear-gradient(90deg, rgba(10,155,134,.9), rgba(10,155,134,.1))', color: '#eafff8', borderRadius: 6, margin: '0 0 .6rem' }}>Option 2 — Enter your PayPal.me link or PayPal Email Address</div>
+                    <div style={{ display: 'block', fontFamily: "'Bebas Neue', Impact, sans-serif", fontSize: '1.15rem', fontWeight: 400, letterSpacing: '.05em', textTransform: 'uppercase', lineHeight: 1.1, padding: '.35rem .8rem', background: 'linear-gradient(90deg, rgba(10,155,134,.9), rgba(10,155,134,.1))', color: '#eafff8', borderRadius: 6, margin: '0 0 .6rem' }}>{SHOW_PAYPAL_CONNECT ? 'Option 2 — ' : ''}Enter your PayPal.me link or PayPal Email Address</div>
                     {paypalManualDisabled ? (
                       <p style={{ margin: '0 0 .6rem', fontSize: '.8rem', color: 'var(--neon)', lineHeight: 1.55 }}>
                         PayPal is connected via Option 1 — the manual option isn&rsquo;t needed. Disconnect above to use it instead.
