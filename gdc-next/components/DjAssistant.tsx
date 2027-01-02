@@ -257,7 +257,22 @@ export default function DjAssistant() {
 
   return (
     <>
-      {!open && (!folded || !isMobile) && (
+      {/* Desktop, closed: a compact "folded" chat bar docked at the bottom-right,
+          like a minimized live-chat widget — click to open. */}
+      {!open && !isMobile && (
+        <button
+          onClick={() => setOpen(true)}
+          aria-label="Open assistant chat"
+          style={{ position: 'fixed', right: 20, bottom: 20, zIndex: 1200, display: 'flex', alignItems: 'center', gap: 10, padding: '9px 16px 9px 11px', borderRadius: 999, border: '1px solid rgba(59,130,246,.5)', background: '#0c0c11', color: '#cfe0ff', cursor: 'pointer', boxShadow: '0 8px 24px rgba(0,0,0,.45)', fontFamily: 'inherit' }}
+        >
+          <HelperMascot variant="assistant" size={34} title="Assistant" />
+          <span style={{ fontWeight: 700, fontSize: 14, color: '#cfe0ff' }}>Assistant</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" style={{ marginLeft: 2 }}><polyline points="18 15 12 9 6 15" /></svg>
+        </button>
+      )}
+
+      {/* Mobile, before it folds to the side tab: the full mascot launcher. */}
+      {!open && isMobile && !folded && (
         <div
           style={{ position: 'fixed', right: 20, bottom: 24, zIndex: 1200, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7 }}
         >
@@ -284,7 +299,7 @@ export default function DjAssistant() {
         </div>
       )}
 
-      {!open && folded && (
+      {!open && isMobile && folded && (
         // Docked against the right "wall" like Spotify's mini-player — a thin
         // tab tucked to the edge that you pull out (tap) to open the chat, so it
         // sits clear of on-screen action buttons instead of over them.
