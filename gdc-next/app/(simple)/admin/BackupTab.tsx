@@ -55,9 +55,12 @@ export default function BackupTab() {
       const accounts = manifest.accounts || {};
       const labelFor = (id: string): string => {
         const a = accounts[id];
-        if (!a) return id; // not an account folder (leave as-is)
-        const base = (a.name || a.email || '').toString().trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'account';
-        return `${base}__${a.role || 'user'}__${id.slice(0, 6)}`;
+        if (!a) return id; // not an account folder (leave as-is) — an orphan
+        const nameSlug = (a.name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'account';
+        // Keep the email readable in the folder name: "@" → "_at_", drop only
+        // characters a file system wouldn't allow.
+        const emailSlug = (a.email || '').trim().toLowerCase().replace(/@/g, '_at_').replace(/[^a-z0-9._+-]/g, '') || 'no-email';
+        return `${nameSlug}__${emailSlug}__${a.role || 'user'}__${id.slice(0, 6)}`;
       };
       const zipPath = (path: string): string => {
         const slash = path.indexOf('/');
